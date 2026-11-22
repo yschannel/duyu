@@ -1,0 +1,25 @@
+# secrets
+.env
+*.keystore
+local.properties
+
+# android
+android/.gradle/
+android/build/
+android/**/build/
+android/.idea/
+*.iml
+captures/
+
+# python
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# artifacts
+artifacts/
+eval/reports/
+
+# os
+.DS_Store

@@ -1,0 +1,11 @@
+# 只追加的记忆文件：两人同时追加时，git 自动保留双方的行，不产生冲突。
+# 注意：union 合并只在本地 git 合并 / rebase 时生效。GitHub 网页上显示冲突时，
+# 在本地执行 git pull --rebase origin main 再推送即可。
+docs/memory/status.md     merge=union
+docs/memory/lessons.md    merge=union
+docs/memory/feature-map.md merge=union
+docs/ai-logs/*.md         merge=union
+
+# 统一换行符，避免 Windows 和其他系统之间整文件"被改动"
+* text=auto eol=lf
+*.bat text eol=crlf
