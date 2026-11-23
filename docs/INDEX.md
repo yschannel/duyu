@@ -19,9 +19,12 @@
 
 ### 决策与经验
 - `docs/adr/` — 架构决策，文件名即主题 — 想知道"为什么这样设计"时，按文件名挑着读
-- `docs/memory/feature-map.md` — 每个功能的入口、代码位置、验证方式 — 改动或验证某个已有功能时
+- `docs/memory/feature-map.md` — 旅程 A 每一步用户做什么、能看到什么、代码在哪、怎么验证 — 改动、实现或验证任何用户可见功能时
 - `docs/memory/lessons.md` — 还没能自动化的教训 — 改动与某条教训相关的模块时（按表格第一列搜索）
 - `docs/memory/glossary.md` — 项目名词 — 遇到不认识的项目术语时
+
+### 操作手册
+- `docs/playbooks/run-issue.md` — 处理一个 issue 的逐步操作（准备、复述计划、TDD、自证、记忆、开 PR） — 每次开始处理 issue 时
 
 ### 给人看的（agent 一般不用读）
 - `docs/collaboration.md` — 两人的分工、审查和节奏

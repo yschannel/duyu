@@ -52,6 +52,8 @@ uv run scripts/run-eval.py --suite terms --baseline eval/baselines/latest.json
 6. **开 PR**：按 `.github/pull_request_template.md` 填写，附上证据。没有证据的 PR 视为未完成。
 7. **更新记忆**：任务完成后，在 `docs/memory/status.md` 更新一行；若新增了用户可见功能，更新 `docs/memory/feature-map.md`。
 
+每一步的操作细节（命令、提交格式、PR 怎么填）见 `docs/playbooks/run-issue.md`。改动用户可见功能前，先在 `docs/memory/feature-map.md` 找到它的"用户能看到的结果"，那是不能改坏的东西。
+
 ## 5. 产品红线（任何代码都不能违反）
 
 - **准确优先**：拿不准的 AI 输出必须标为疑点，不能静默给出。

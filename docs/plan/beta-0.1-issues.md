@@ -10,6 +10,7 @@
 |---|---|---|---|---|
 | A-00 | A **[人]** | 审定本仓库所有规则和契约文档，推到 GitHub | `AGENTS.md`、`docs/api/`、`docs/collaboration.md`、本清单合入 main | — |
 | A-01 | A | 后端骨架：FastAPI + `/v1/health` + 配置读环境变量 + Docker Compose + pytest + ruff | `docker compose up` 后 health 返回 200；CI 中 pytest、ruff 通过 | A-00 |
+| A-00b | A | 仓库级 CI 护栏：后端 ruff/pytest、issue 范围检查、依赖标签检查、提示词版本检查、匿名禁词扫描、记忆文件长度检查 | 每项检查有违规 / 正常两类测试；在 PR 上自动运行；main 开启分支保护 | A-01 |
 | A-02 | A | 大模型网关 `app/llm/gateway.py`：供应商适配器（先接 DeepSeek）、超时、重试、结果缓存、token 计量 | 用假供应商的单元测试覆盖超时、重试、缓存命中；一条可手动运行的真实调用冒烟脚本；密钥只从环境变量读取 | A-01 |
 | A-03 | A | `/v1/translate`、`/v1/terms/extract` 的 mock 实现 + 契约测试 | 返回符合 `backend-api.md` 的固定数据；契约测试用 JSON Schema 校验请求和响应 | A-01 |
 | A-04 | A | 评测脚本 `scripts/run-eval.py` + 基准集格式 `eval/benchmark/terms.jsonl` | 对假模型跑出一份 Markdown 报告，含正确率和与基线的差值；差值低于 -1 个百分点时退出码非 0 | A-01 |
