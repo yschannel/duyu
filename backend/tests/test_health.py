@@ -22,9 +22,7 @@ def make_client(monkeypatch: pytest.MonkeyPatch, version: str | None) -> TestCli
         (None, "dev"),  # 未设置时的默认值
     ],
 )
-def test_health_returns_ok_and_version_from_env(
-    monkeypatch, env_version, expected_version
-):
+def test_health_returns_ok_and_version_from_env(monkeypatch, env_version, expected_version):
     client = make_client(monkeypatch, env_version)
 
     response = client.get("/v1/health")
