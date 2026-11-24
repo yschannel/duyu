@@ -1,0 +1,13 @@
+# 用法见 backend/README.md
+services:
+  api:
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: ../.env
+        required: false
+    restart: unless-stopped
