@@ -25,7 +25,9 @@ PREDICTIONS = FIXTURES / "fake-predictions.sample.jsonl"
 SAMPLE_ACCURACY_PCT = 80.0
 
 
-def run_eval(*extra: str, baseline_pct: float | None = None) -> tuple[subprocess.CompletedProcess[str], str]:
+def run_eval(
+    *extra: str, baseline_pct: float | None = None
+) -> tuple[subprocess.CompletedProcess[str], str]:
     """用假模型跑一遍样例基准集，返回进程结果和报告正文。"""
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "report.md"
@@ -46,12 +48,21 @@ def run_eval(*extra: str, baseline_pct: float | None = None) -> tuple[subprocess
         if baseline_pct is not None:
             baseline = Path(tmp) / "baseline.json"
             baseline.write_text(
-                json.dumps({"suite": "terms", "accuracy_pct": baseline_pct, "model": "fake"}),
+                json.dumps(
+                    {"suite": "terms", "accuracy_pct": baseline_pct, "model": "fake"}
+                ),
                 encoding="utf-8",
             )
             args += ["--baseline", str(baseline)]
         args += list(extra)
-        proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", cwd=REPO_ROOT)
+        proc = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            cwd=REPO_ROOT,
+            check=False,
+        )
         text = report.read_text(encoding="utf-8") if report.exists() else ""
         return proc, text
 
@@ -127,6 +138,7 @@ class ReportTest(unittest.TestCase):
                 str(PREDICTIONS),
             ],
             capture_output=True,
+            check=False,
             text=True,
             encoding="utf-8",
             cwd=REPO_ROOT,
