@@ -34,7 +34,7 @@ python3 scripts/check-docs.py
 # Android
 cd android && ./gradlew ktlintCheck detekt testDebugUnitTest assembleDebug
 cd android && ./gradlew verifyRoborazziDebug        # 截图测试
-./scripts/verify-android.sh journey-a               # 在模拟器上走旅程 A 并截图（T-17 之后可用）
+./scripts/verify-android.sh journey-a               # 在模拟器上走旅程 A 并截图（T-29 之后可用）
 
 # Backend
 cd backend && uv run ruff check . && uv run pytest
@@ -47,12 +47,12 @@ uv run scripts/run-eval.py --suite terms --baseline eval/baselines/latest.json
 ## 4. 每个任务的工作方式（必须遵守）
 
 1. **复述**：用自己的话复述目标、验收标准和"这次不改变什么"；发现 issue 有歧义、与契约冲突、或超出当前档位，**先停下来问**，不要猜。
-2. **计划**：列出要改的文件和步骤，等人确认后再动手。
+2. **计划**：列出要改的文件和步骤。契约、高风险、超出当前档位的任务必须等人确认计划后再动手；普通任务如果 issue 里写了"计划可直接执行"，复述和计划写进会话后即可开始。
 3. **先写失败的测试**，再写实现。
 4. **只改 issue 允许的文件范围**。需要改契约（`core/model`、`core/database`、`docs/api/`）时，停下来说明原因，不要自行修改。
-5. **自证**：运行第 3 节的相关命令；涉及界面的改动运行 `verify-android.sh` 并附截图；涉及提示词或模型的改动运行 `run-eval.py` 并附分数对比。
+5. **自证**：运行第 3 节的相关命令；涉及界面的改动附 Roborazzi 截图测试和手动操作截图（T-29 落地后改为运行 `verify-android.sh`）；涉及提示词或模型的改动运行 `run-eval.py` 并附分数对比。
 6. **开 PR**：按 `.github/pull_request_template.md` 填写，附上证据。没有证据的 PR 视为未完成。
-7. **交接**：会话结束、上下文快用完、换工具时，按 `docs/templates/HANDOFF.md` 写交接记录（见第 9 节）。
+7. **交接**：任务没做完就结束会话、上下文快用完、换工具或模型、有未提交的改动时，按 `docs/templates/HANDOFF.md` 写交接记录（见第 9 节）。任务已完成并且 PR 里有证据时，不用另写交接。
 8. **更新记忆**：在 `docs/memory/status.md` 追加一行；新增了用户可见功能时，更新 `docs/memory/feature-map.md`。
 
 任务大小：一个 issue 0.5–2 个工作日，超过就先拆。探索性实验（spike）最多 1 天，到期交证据和结论。
@@ -91,7 +91,7 @@ uv run scripts/run-eval.py --suite terms --baseline eval/baselines/latest.json
 ### 测试
 - 领域层覆盖率 ≥ 70%；纠错传播、渐隐策略、规则校验器 ≥ 90%。
 - **测试验证行为，不照抄实现**：不得用正则匹配源码或样式文本来断言；优先表驱动测试。
-- 提示词或模型改动：核心评测指标下降超过 1 个百分点，不得合并。
+- 提示词或模型改动：benchmark 正确率必须 ≥ 85%；和基线相比新增的每一条失败都要逐条复核，在 PR 里写明接受或拒绝这次回退的理由（50 条样本一条就占 2 个百分点，不用"下降超过 1 个百分点"做硬门槛）。
 
 ## 7. 评测集纪律
 
@@ -100,14 +100,14 @@ uv run scripts/run-eval.py --suite terms --baseline eval/baselines/latest.json
 
 ## 8. 记忆与规则文件的写法
 
-- `docs/memory/status.md`：只保留当前阶段，最多 30 行；阶段结束时压缩成一行摘要。
+- `docs/memory/status.md`：只保留当前阶段，表格最多 30 条记录；阶段结束时压缩成一行摘要。
 - `docs/memory/lessons.md`：最多 20 条。一条教训能变成 lint、测试或本文件的规则时，变过去，然后从这里删掉。
-- 本文件不超过 200 行；子目录的 `AGENTS.md` 不超过 40 行。`scripts/check-docs.py` 会检查这些上限。
+- 本文件不超过 200 行；任何子目录（不论多深）的 `AGENTS.md` 不超过 40 行。`scripts/check-docs.py` 会检查这些上限。
 - `status.md`、`lessons.md`、`feature-map.md` 只在末尾追加新行（配置了 git union 合并，两个会话同时追加不会冲突）；修改或删除旧行只在记忆修剪时做。记忆更新和代码放在同一个 PR 里。
 - 开始任务和提 PR 前，先 `git pull --rebase origin main`，读到最新的记忆再动手。
-- 新增文档时，在 `docs/INDEX.md` 加一行：路径 — 内容 — 什么时候读。
+- 新增文档时，在 `docs/INDEX.md` 加一个条目（以 `` - `路径` `` 开头的一行）：路径 — 内容 — 什么时候读。只在正文里顺带提到路径不算登记。
 - 文件名要能看出主题（如 `adr/0003-translation-cache-key.md`），方便直接按文件名搜索。
-- **规则文件**（本文件、子目录 `AGENTS.md`、`docs/INDEX.md`、`docs/adr/`、`docs/api/`）：agent 可以起草，但必须单独开 PR，由人审阅后合并，不能夹在功能 PR 里。
+- **规则文件**（本文件、子目录 `AGENTS.md`、`docs/adr/`、`docs/api/`，以及 `docs/INDEX.md` 里的说明文字）：agent 可以起草，但必须单独开 PR，由人审阅后合并，不能夹在功能 PR 里。例外：新增或删除文档时，在 `docs/INDEX.md` 里增删对应的路径条目，随这个文档一起提交。
 
 ## 9. 说实话：状态与证据
 

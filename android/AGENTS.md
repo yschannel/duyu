@@ -8,4 +8,4 @@
 - 渐隐层级只能调用 `core/domain/fade/decideFadeLevel`，不要在 UI 里自己判断。
 - 改 Room 表结构必须同时：导出 schema、写迁移、写迁移测试（契约目录，先停下来问人）。
 - 新页面必须有截图测试：手机、深色模式。
-- 验证界面改动：`../scripts/verify-android.sh <流程名>`，把截图附到 PR。
+- 验证界面改动：Roborazzi 截图测试 + 手动操作截图附到 PR；T-29 落地后改为 `../scripts/verify-android.sh <流程名>`。

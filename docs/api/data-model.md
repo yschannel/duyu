@@ -8,10 +8,12 @@
 
 - 所有 `id` 都是 `String`。
 - `Document.contentHash` = 文件字节的 SHA-256（十六进制小写）。
-- `Segment.id` = `sha256("$contentHash/$structurePath/$normalizedText").take(16)`。
+- `Segment.id` = `sha256("$parserVersion/$contentHash/$structurePath/$normalizedText").take(16)`。
+  - `parserVersion` 是导入管线的版本号（如 `pdf-1`），PDF 解析库或段落切分规则有任何变化都要升版本。
   - `structurePath` 形如 `ch3/sec2/p5`（章节 / 小节 / 段落序号）。
   - `normalizedText` = 合并连续空白、去首尾空白后的原文。
-  - 同一份文档重新导入时，段落 ID 保持不变，批注和译文缓存都能复用。
+  - 同一份文档、同一个 `parserVersion` 重新导入时，段落 ID 保持不变，批注和译文缓存都能复用。
+  - `parserVersion` 变了，段落 ID 随之改变：旧的术语绑定、译文缓存和出处一律不沿用，界面提示"解析规则已更新，需要重新导入"，不静默挂到新段落上（见 `docs/plan/risks.md` R1）。
 - `TermBinding` 的 `start` / `end` 是段落原文中的字符偏移（UTF-16，左闭右开，和 Kotlin `String` 一致）。
 
 ## 2. 实体
@@ -175,10 +177,20 @@ fun decideFadeLevel(input: FadeInput): FadeLevel
 
 规则以计划书 2.3 K4 为准；定义、定理段落在 `Auto` 下最多到 `L1_TERMS_KEPT`。
 
+**Beta 0.1 的冷启动（没有做摸底时）**：K4 假设先做摸底，而 Beta 0.1 的摸底（F2）是应做档，所以必须能在没有任何 `Mastery` 记录时工作：
+
+- 没有 `Mastery` 记录的术语按 `UNSEEN` 处理，计入 `unmasteredTermCount`。
+- `sessionsReadInCourse` = 本课程里阅读页停留满 1 分钟的不同日历日数（端侧计算，不上传）。
+- `Auto` 下 `sessionsReadInCourse < 3` 时偏保守：结果最多到 `L1_TERMS_KEPT`。
+- `Manual(level)` 直接采用用户选的层级（定义、定理段落仍最多到 L1，除非用户手动调高）；`Tired` 一律 `L0_FULL`。
+- 做了摸底（F2）后，"认识"的术语写成 `KNOWN` 作为先验，其余规则不变。
+
+T-17 的表驱动测试和 T-22 的旅程 A 验收共用以上定义。
+
 ## 5. 纠错传播（客户端）
 
 1. 新建 `Authority.PERSONAL` 的 `Sense`（或选用已有义项），更新 `Term.chosenSenseId`，`CourseSpace.glossaryVersion += 1`。
-2. 通过 `TermBinding` 反向查出所有含该术语的段落，把对应 `Translation.stale` 置为 `true`，并写入 `Correction`。
+2. 通过 `TermBinding` 反向查出**本课程内、该术语当前绑定到 `fromSenseId`** 的段落，把对应 `Translation.stale` 置为 `true`，并写入 `Correction`。同一 `termId` 绑定到其他义项的段落、其他课程的段落都不受影响（见 `docs/plan/risks.md` R2）。
 3. 视口内段落立即请求重译（带新约束）；视口外段落滚动到时再更新。
 4. 撤销：恢复 `chosenSenseId`，`glossaryVersion += 1`，按 `Correction.affectedSegmentIds` 恢复为旧指纹对应的缓存译文。
-5. 性能：第 2 步在 1000 段文档上 ≤ 1 s。
+5. 性能（应做档，T-28）：第 2 步在 1000 段文档上 ≤ 1 s。必做档只要求正确性。

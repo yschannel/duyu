@@ -20,7 +20,7 @@
 | `UNAUTHORIZED` | 401 | 提示令牌无效 |
 | `RATE_LIMITED` | 429 | 按 `Retry-After` 退避重试 |
 | `CONTENT_BLOCKED` | 422 | 该段显示原文，标注"无法翻译该段" |
-| `UPSTREAM_UNAVAILABLE` | 503 | 切换离线降级 |
+| `UPSTREAM_UNAVAILABLE` | 503 | 见第 5 节的离线处理 |
 
 - 公共对象 `CourseContext`：
 
@@ -100,7 +100,15 @@
 ```
 
 - 每次最多 20 个段落；视口内段落优先单独发一次请求。
-- `flags` 的结构同 `data-model.md` 中的 `SuspectFlag`（snake_case）。规则校验（数字、单位、否定词、情态词、比较关系、公式）**在服务端完成**，客户端直接展示。
+- `flags` 的结构同 `data-model.md` 中的 `SuspectFlag`（snake_case），字段和 `SuspectKind` 枚举在所有档位都保留；客户端对任何 `kind` 都要能展示。各档位服务端实际产出哪些 `kind`：
+
+  | 档位 | 服务端产出的 `kind` |
+  |---|---|
+  | 必做 | `LOW_CONFIDENCE_TERM`（义项选择或整段置信度低于阈值）、`TERM_MISMATCH`（见下一条） |
+  | 应做（T-24） | 再加 `NUMBER`、`UNIT` |
+  | 可做 | 再加 `NEGATION`、`MODAL`、`COMPARISON`、`FORMULA_ALTERED` |
+
+  规则校验**在服务端完成**，客户端直接展示。
 - `term_usage.matched = false` 时，服务端先尝试自动修复一次；修复失败则输出 `TERM_MISMATCH` 疑点。
 - 服务端缓存键：`(segment_text 的哈希, bindings 的指纹, prompt_version, model_id)`。
 - 某段失败时输出 `{"type":"segment_error","segment_id":"...","code":"CONTENT_BLOCKED"}`，其余段落继续。
@@ -115,7 +123,10 @@
 
 ## 5. 离线降级（客户端，无接口）
 
-服务不可用时：用本地种子词库和已有术语表，把段落中的术语替换为"原文（译名）"，整段显示原文，标注"离线"。
+服务不可用（网络断开或收到 `UPSTREAM_UNAVAILABLE`）时：
+
+- **必做**：已有缓存译文的段落照常显示缓存译文；没有缓存的段落显示原文，并在段落旁标注"暂时无法翻译"。恢复后视口内段落自动重新请求。
+- **应做（T-25）**：没有缓存的段落改用本地种子词库和已有术语表，把术语替换为"原文（译名）"，整段显示原文，标注"离线"。
 
 ## 6. 服务端限额
 
