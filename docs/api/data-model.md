@@ -9,7 +9,7 @@
 - 所有 `id` 都是 `String`。
 - `Document.contentHash` = 文件字节的 SHA-256（十六进制小写）。
 - `Segment.id` = `sha256("$parserVersion/$contentHash/$structurePath/$normalizedText").take(16)`。
-  - `parserVersion` 是导入管线的版本号（如 `pdf-1`），PDF 解析库或段落切分规则有任何变化都要升版本。
+  - `parserVersion` 即 `Document.parserVersion`（`Int`，从 1 开始），哈希输入里写成十进制数字，不带前缀或补零：版本 1 的输入以 `"1/"` 开头。PDF 解析库或段落切分规则有任何变化都要加 1。
   - `structurePath` 形如 `ch3/sec2/p5`（章节 / 小节 / 段落序号）。
   - `normalizedText` = 合并连续空白、去首尾空白后的原文。
   - 同一份文档、同一个 `parserVersion` 重新导入时，段落 ID 保持不变，批注和译文缓存都能复用。
@@ -182,15 +182,21 @@ fun decideFadeLevel(input: FadeInput): FadeLevel
 - 没有 `Mastery` 记录的术语按 `UNSEEN` 处理，计入 `unmasteredTermCount`。
 - `sessionsReadInCourse` = 本课程里阅读页停留满 1 分钟的不同日历日数（端侧计算，不上传）。
 - `Auto` 下 `sessionsReadInCourse < 3` 时偏保守：结果最多到 `L1_TERMS_KEPT`。
-- `Manual(level)` 直接采用用户选的层级（定义、定理段落仍最多到 L1，除非用户手动调高）；`Tired` 一律 `L0_FULL`。
+- `Manual(level)` 一律采用用户选的层级，**包括定义、定理段落**（"定义、定理最多到 L1"只约束 `Auto`）；`Tired` 一律 `L0_FULL`。
 - 做了摸底（F2）后，"认识"的术语写成 `KNOWN` 作为先验，其余规则不变。
 
 T-17 的表驱动测试和 T-22 的旅程 A 验收共用以上定义。
 
 ## 5. 纠错传播（客户端）
 
-1. 新建 `Authority.PERSONAL` 的 `Sense`（或选用已有义项），更新 `Term.chosenSenseId`，`CourseSpace.glossaryVersion += 1`。
-2. 通过 `TermBinding` 反向查出**本课程内、该术语当前绑定到 `fromSenseId`** 的段落，把对应 `Translation.stale` 置为 `true`，并写入 `Correction`。同一 `termId` 绑定到其他义项的段落、其他课程的段落都不受影响（见 `docs/plan/risks.md` R2）。
-3. 视口内段落立即请求重译（带新约束）；视口外段落滚动到时再更新。
-4. 撤销：恢复 `chosenSenseId`，`glossaryVersion += 1`，按 `Correction.affectedSegmentIds` 恢复为旧指纹对应的缓存译文。
-5. 性能（应做档，T-28）：第 2 步在 1000 段文档上 ≤ 1 s。必做档只要求正确性。
+记号：本次纠错把术语 `t` 从义项 `from` 改为 `to`。
+
+1. 新建 `Authority.PERSONAL` 的 `Sense`（或选用已有义项）作为 `to`，`Term.chosenSenseId = to`，`CourseSpace.glossaryVersion += 1`。
+2. 找出**本课程内、`termId = t` 且 `senseId = from`** 的全部 `TermBinding`，记下它们所在的段落 ID。同一 `termId` 绑定到其他义项的段落、其他课程的段落都不受影响（见 `docs/plan/risks.md` R2）。
+3. 把这些绑定的 `senseId` 改为 `to`，重新计算所在段落的 `bindingFingerprint`（第 3 节），把对应 `Translation.stale` 置为 `true`。写入 `Correction(fromSenseId = from, toSenseId = to, affectedSegmentIds = 第 2 步的段落 ID)`。第 1–3 步在同一个数据库事务里完成。
+4. 视口内段落立即请求重译（带新约束）；视口外段落滚动到时再更新。
+5. 撤销：只能撤销该术语**最近一次**未撤销的 `Correction`（更早的按时间倒序逐个撤销）。在同一个事务里：`affectedSegmentIds` 中 `termId = t` 且 `senseId = to` 的绑定改回 `from`；`Term.chosenSenseId = from`；`glossaryVersion += 1`；`Correction.undone = true`。段落指纹随之变回旧值，按缓存键 `(segmentId, 旧指纹)` 命中原来的译文，不需要重译。
+6. 连续纠错：第二次纠错（`to → x`）的第 2 步按 `senseId = to` 查找，能找到第一次纠错改过的段落。
+7. 性能（应做档，T-28）：第 2–3 步在 1000 段文档上 ≤ 1 s。必做档只要求正确性。
+
+T-20 的用例至少覆盖：同一 `termId` 绑定到其他义项的段落不受影响；其他课程不受影响；连续两次纠错后逐次撤销，每一步的译文和指纹都与对应时刻一致。

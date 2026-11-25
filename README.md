@@ -23,4 +23,4 @@ cp .env.example .env             # 填写密钥
 python3 scripts/check-docs.py    # 仓库规则自检
 ```
 
-可选：在仓库根目录建 `.anon-words`（已被 .gitignore 忽略），每行写一个不能出现在仓库里的词（学校名、真实姓名等），`check-docs.py` 会逐个文件检查。
+可选：在仓库根目录建 `.anon-words`（已被 .gitignore 忽略），每行写一个不能出现在仓库里的词（学校名、真实姓名等），**必须存成 UTF-8**（GBK 保存的中文有时恰好也能按 UTF-8 读出来，脚本无法发现，只会静默漏检），`check-docs.py` 会逐个文件检查。

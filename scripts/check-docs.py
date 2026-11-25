@@ -30,7 +30,8 @@ def repo_files() -> list[str]:
         cwd=ROOT, capture_output=True, check=True,
     )
     paths = {p.decode("utf-8") for p in result.stdout.split(b"\0") if p}
-    return sorted(p for p in paths if (ROOT / p).is_file())
+    # 软链接（包括指向不存在目标的悬空链接）也保留，交给 check_claude_pointers 判断
+    return sorted(p for p in paths if (ROOT / p).is_file() or (ROOT / p).is_symlink())
 
 
 def read_text(path: str) -> str | None:
@@ -72,7 +73,14 @@ def check_claude_pointers(errors: list[str], files: list[str]) -> None:
 def index_entries() -> tuple[set[str], list[str]]:
     """返回（文件条目，目录条目）。只认以 - `路径` 开头的行，正文里顺带提到的路径不算。"""
     text = read_text(INDEX_PATH) or ""
-    entries = [m.group(1) for line in text.splitlines() if (m := INDEX_ENTRY.match(line))]
+    entries: list[str] = []
+    in_fence = False
+    for line in text.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            in_fence = not in_fence  # 围栏代码块里的示例不算登记
+            continue
+        if not in_fence and (m := INDEX_ENTRY.match(line)):
+            entries.append(m.group(1))
     dirs = [e for e in entries if e.endswith("/")]
     return {e for e in entries if not e.endswith("/")}, dirs
 
@@ -101,8 +109,11 @@ def check_handoffs(errors: list[str], files: list[str]) -> None:
 
 
 def check_anonymity(errors: list[str], files: list[str]) -> None:
+    if not (ROOT / ANON_WORDS_FILE).exists():
+        return
     words_text = read_text(ANON_WORDS_FILE)
     if words_text is None:
+        errors.append(f"{ANON_WORDS_FILE} 存在但无法按 UTF-8 读取，匿名检查没有执行；请把它存成 UTF-8")
         return
     words = [w.strip() for w in words_text.splitlines() if w.strip()]
     for path in files:

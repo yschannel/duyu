@@ -85,7 +85,7 @@
       "text": "A binary heap is a complete binary tree that satisfies the heap order.",
       "role": "BODY",
       "bindings": [
-        { "term_id": "t_19", "source": "binary heap", "start": 2, "end": 13, "translation": "二叉堆", "authority": "STANDARD" }
+        { "term_id": "t_19", "source": "binary heap", "start": 2, "end": 13, "translation": "二叉堆", "authority": "STANDARD", "confidence": 0.93 }
       ]
     }
   ]
@@ -104,11 +104,13 @@
 
   | 档位 | 服务端产出的 `kind` |
   |---|---|
-  | 必做 | `LOW_CONFIDENCE_TERM`（义项选择或整段置信度低于阈值）、`TERM_MISMATCH`（见下一条） |
+  | 必做 | `LOW_CONFIDENCE_TERM`、`TERM_MISMATCH`（规则见表下） |
   | 应做（T-24） | 再加 `NUMBER`、`UNIT` |
   | 可做 | 再加 `NEGATION`、`MODAL`、`COMPARISON`、`FORMULA_ALTERED` |
 
-  规则校验**在服务端完成**，客户端直接展示。
+  规则校验**在服务端完成**，客户端直接展示。必做档的两条规则：
+  - `LOW_CONFIDENCE_TERM`：请求里某个绑定的 `confidence`（来自 `/v1/terms/extract` 的义项置信度，客户端存在 `TermBinding.confidence`）低于服务端配置 `LOW_CONFIDENCE_THRESHOLD`（默认 0.6）时，对该绑定的原文区间输出一条。由 T-21 实现并验收。
+  - `TERM_MISMATCH`：见下一条。由 T-09 实现并验收。
 - `term_usage.matched = false` 时，服务端先尝试自动修复一次；修复失败则输出 `TERM_MISMATCH` 疑点。
 - 服务端缓存键：`(segment_text 的哈希, bindings 的指纹, prompt_version, model_id)`。
 - 某段失败时输出 `{"type":"segment_error","segment_id":"...","code":"CONTENT_BLOCKED"}`，其余段落继续。

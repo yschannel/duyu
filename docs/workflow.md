@@ -26,7 +26,7 @@ Claude Pro / GPT Plus 的额度和另一个项目共用：渡语里只用于必�
 
 | PR 类型 | 合并条件 |
 |---|---|
-| **规则文件**（`AGENTS.md`、`docs/INDEX.md`、`docs/adr/`、`docs/api/`） | 单独的 PR；CI 通过；人逐条读完 |
+| **规则文件**（`AGENTS.md`、子目录 `AGENTS.md`、`docs/adr/`、`docs/api/`、`docs/INDEX.md` 的说明文字） | 单独的 PR；CI 通过；人逐条读完。例外：新增或删除文档时，INDEX 里对应的路径条目随文档一起提交 |
 | **高风险**：契约、数据库迁移、纠错传播、渐隐策略、提示词、密钥与隐私 | CI 通过 + 异家模型审查 + 人逐行看 diff |
 | **普通** | CI 通过 + 异家模型审查 |
 
