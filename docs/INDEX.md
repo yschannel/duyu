@@ -24,7 +24,7 @@
 - `docs/memory/feature-map.md` — 每个功能的入口、代码位置、验证方式 — 改动或验证某个已有功能时
 - `docs/memory/lessons.md` — 还没能自动化的教训 — 改动与某条教训相关的模块时（按表格第一列搜索）
 - `docs/memory/glossary.md` — 项目名词 — 遇到不认识的项目术语时
-- `docs/templates/` — 交接记录、ADR 等模板 — 写交接或新 ADR 时
+- `docs/templates/` — 交接记录、给 Codex 的提示词（`CODEX-PROMPT.md`）等模板 — 写交接、生成 Codex 提示词时
 
 ### 给人看的（agent 一般不用读）
 - `docs/workflow.md` — 一人开发的工具分工、审查规则和节奏

@@ -54,6 +54,7 @@ uv run scripts/run-eval.py --suite terms --baseline eval/baselines/latest.json
 6. **开 PR**：按 `.github/pull_request_template.md` 填写，附上证据。没有证据的 PR 视为未完成。
 7. **交接**：任务没做完就结束会话、上下文快用完、换工具或模型、有未提交的改动时，按 `docs/templates/HANDOFF.md` 写交接记录（见第 9 节）。任务已完成并且 PR 里有证据时，不用另写交接。
 8. **更新记忆**：在 `docs/memory/status.md` 追加一行；新增了用户可见功能时，更新 `docs/memory/feature-map.md`。
+9. **交给 Codex**：需要 Codex 审查或排查时，在回复最后附一段可直接复制的提示词（按 `docs/templates/CODEX-PROMPT.md`），自带全部背景，并要求按回传块格式回复。
 
 任务大小：一个 issue 0.5–2 个工作日，超过就先拆。探索性实验（spike）最多 1 天，到期交证据和结论。
 
