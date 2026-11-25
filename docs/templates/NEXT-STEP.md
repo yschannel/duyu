@@ -24,7 +24,7 @@ gh issue list --state closed --limit 200 --json number,title,stateReason   # sta
 
 **任务"已完成"的定义**：只看 GitHub 上的记录，不看 `status.md`（`status.md` 会在阶段结束时被压缩，不能当作完成的依据）。两类任务**各认各的证据，不能互相替代**：
 - **agent 任务**（排期表里没有 [人] 标记的）：有一个**合并进 `main`** 的 PR，**标题以 `[T-xx]` 开头**。合并进其他分支的不算；PR 正文、评论里提到的 T 号不算；只关闭了同号 issue、PR 没合并的也不算。
-- **[人] 任务**（如 T-08、T-22、T-23）：有一个**标题以 `[T-xx]` 开头**的 issue 已关闭，关闭原因为 completed（`gh` 返回 `COMPLETED`，大小写不敏感地比较）。人验收后用 `gh issue close <编号> --reason completed` 或网页上的 "Close as completed" 关闭。同号的 PR 合并不算。
+- **[人] 任务**（如 T-08、T-22、T-23）：有一个**标题以 `[T-xx]` 开头**的 issue 已关闭，关闭原因为 completed（`gh` 返回 `COMPLETED`，大小写不敏感地比较）。人验收后用 `gh issue close <编号> --reason completed` 或网页上的 "Close as completed" 关闭。同号的 PR 合并不算。[人] 任务的配套 PR（如 T-08 提交标注数据）只写 `Refs #`，不写 `Closes #`，免得合并时 GitHub 自动把 issue 关成 completed、跳过人工验收；agent 给出这类 PR 时要检查这一点。
 - 例外：T-01 已由 PR #14 完成，直接计为完成。
 
 PR 合并即视为人已验收，**不需要再开 PR 去 `status.md` 补"已验收"**。
