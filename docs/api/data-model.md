@@ -8,11 +8,12 @@
 
 - 所有 `id` 都是 `String`。
 - `Document.contentHash` = 文件字节的 SHA-256（十六进制小写）。
-- `Segment.id` = `sha256("$parserVersion/$contentHash/$structurePath/$normalizedText").take(16)`。
+- `Segment.id` = `sha256("$parserVersion/$courseId/$contentHash/$structurePath/$normalizedText").take(16)`。
   - `parserVersion` 即 `Document.parserVersion`（`Int`，从 1 开始），哈希输入里写成十进制数字，不带前缀或补零：版本 1 的输入以 `"1/"` 开头。PDF 解析库或段落切分规则有任何变化都要加 1。
+  - `courseId` 即该文档所属的 `Document.courseId`。同一份 PDF 导入两门课，段落 ID 不同，两门课的段落、绑定、译文缓存、纠错互不相干（译文本来就依赖课程语境）。
   - `structurePath` 形如 `ch3/sec2/p5`（章节 / 小节 / 段落序号）。
   - `normalizedText` = 合并连续空白、去首尾空白后的原文。
-  - 同一份文档、同一个 `parserVersion` 重新导入时，段落 ID 保持不变，批注和译文缓存都能复用。
+  - 同一份文档、同一门课、同一个 `parserVersion` 重新导入时，段落 ID 保持不变，批注和译文缓存都能复用。
   - `parserVersion` 变了，段落 ID 随之改变：旧的术语绑定、译文缓存和出处一律不沿用，界面提示"解析规则已更新，需要重新导入"，不静默挂到新段落上（见 `docs/plan/risks.md` R1）。
 - `TermBinding` 的 `start` / `end` 是段落原文中的字符偏移（UTF-16，左闭右开，和 Kotlin `String` 一致）。
 
@@ -85,7 +86,8 @@ data class TermBinding(
     val end: Int,
     val confidence: Float,                // 0..1，来自 /v1/terms/extract 的义项置信度
 )
-// 绑定的身份 = (segmentId, start, end)：同一段落内不会有两个起止位置相同的绑定。
+// 绑定的身份 = (segmentId, start, end)，全局唯一：segmentId 已经包含课程（第 1 节），
+// 同一段落内也不会有两个起止位置相同的绑定。数据库里以这三列作唯一键。
 
 // ✅ 译文
 data class Translation(
@@ -160,7 +162,7 @@ enum class ProvenanceKind { READING, LECTURE, ANNOTATION, EXPRESSION }
 ## 3. 译文缓存与失效
 
 - 常量 `LOW_CONFIDENCE_THRESHOLD = 0.6`。客户端和服务端（`backend-api.md` 第 3 节）用同一个值；要改必须同时改两份契约。
-- `bindingFingerprint` = 段落内所有术语绑定按 `start` 排序后，拼接 `"$termId=$senseId:$band"` 再取 SHA-256 前 16 位。`band` 是 `L`（`confidence < LOW_CONFIDENCE_THRESHOLD`）或 `H`。这样绑定的置信度跨过阈值时指纹会变，不会复用带着旧疑点的译文；阈值同侧的小幅变化不触发重译。
+- `bindingFingerprint` = 段落内所有术语绑定按 `start` 排序后，拼接 `"$start-$end:$termId=$senseId:$band"` 再取 SHA-256 前 16 位。起止位置也在内：重新抽取术语后绑定的位置变了，指纹就变，不会复用标在旧位置上的疑点。`band` 是 `L`（`confidence < LOW_CONFIDENCE_THRESHOLD`）或 `H`。这样绑定的置信度跨过阈值时指纹会变，不会复用带着旧疑点的译文；阈值同侧的小幅变化不触发重译。
 - 译文缓存键 = `(segmentId, bindingFingerprint)`。某个术语改了义项，只有含该术语的段落指纹会变，其他段落的缓存不受影响。
 - **译文是否可用，只有这一条规则**：存在 `bindingFingerprint` 等于段落当前指纹的 `Translation`，就用它；否则该段"需要翻译"——视口内立即请求，视口外滚动到时再请求。等待期间显示原文；如果该段有别的指纹下的较早译文，可以显示它并标注"正在更新"。纠错、撤销、重新抽取术语都走这一条，没有例外。
 - 旧指纹下的译文不删除（撤销时可能再次用到）；Beta 0.1 不做清理。
@@ -213,5 +215,7 @@ T-17 的表驱动测试和 T-22 的旅程 A 验收共用以上定义。
 
 T-20 的用例至少覆盖：
 - 同一 `termId` 绑定到其他义项的段落不受影响；其他课程不受影响。
+- 一次撤销包含多条 `changes`，其中一条的当前义项与 `after` 不符：撤销失败，所有绑定、`chosenSenseId`、`glossaryVersion` 和 `Correction.undone` 都保持原值。
+- 同一份 PDF 导入两门课，在一门课里纠错和撤销，另一门课的绑定和译文不变。
 - 同一段落里 `t` 出现两处、分别绑定 `s1`、`s3`：做 `s1 → s3`、`s3 → s4`，再逐次撤销，每一步的绑定组合和指纹都与对应时刻一致，最终回到 `(s1, s3)`。
 - 段落一直在视口外，连续纠错后撤销：旧指纹下没有译文时，该段按"需要翻译"处理，滚动到时请求，不报错、不显示错配的译文。
