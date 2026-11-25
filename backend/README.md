@@ -13,11 +13,11 @@ FastAPI 服务。接口契约见 `docs/api/backend-api.md`，agent 规则见本�
 ```bash
 cd backend
 uv sync                                   # 安装依赖（含开发依赖）
-uv run uvicorn app.main:app --reload      # http://127.0.0.1:8000
+uv run uvicorn --factory app.main:create_app --reload   # http://127.0.0.1:8000
 curl http://127.0.0.1:8000/v1/health      # {"status":"ok","version":"dev"}
 ```
 
-需要的变量请在 shell 里设置，例如 `DUYU_GIT_SHA=$(git rev-parse --short HEAD) uv run uvicorn app.main:app`。
+需要的变量请在 shell 里设置，例如 `DUYU_GIT_SHA=$(git rev-parse --short HEAD) uv run uvicorn --factory app.main:create_app`。
 
 ## 用 Docker Compose 运行
 

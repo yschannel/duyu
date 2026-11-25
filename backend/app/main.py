@@ -1,4 +1,7 @@
-"""应用入口：`uvicorn app.main:app`。"""
+"""应用入口：`uvicorn --factory app.main:create_app`。
+
+不在模块顶层创建应用：导入本模块不读取配置，配置错误在启动时才报出。
+"""
 
 from fastapi import FastAPI
 
@@ -14,6 +17,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.include_router(health.router, prefix=API_PREFIX)
     return app
-
-
-app = create_app()
