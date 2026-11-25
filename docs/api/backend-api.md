@@ -1,6 +1,6 @@
 # 后端接口契约 v1
 
-> 改接口的流程同 `data-model.md`：先改本文件 → 记 ADR → 成员 A 批准 → 改代码。
+> 改接口的流程同 `data-model.md`：先改本文件 → 记 ADR → 人审阅合并这个文档 PR → 改代码。
 > 字段命名：JSON 一律 snake_case；客户端用 kotlinx.serialization 的 `@SerialName` 映射。
 
 ## 0. 通用约定

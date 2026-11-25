@@ -1,7 +1,7 @@
 # 共享数据模型（契约 v1）
 
 > 位置：`android/core/model/`（纯 Kotlin，不依赖 Android）。后端的 Pydantic 模型与此保持字段一致（命名改为 snake_case）。
-> **本文件是契约。** 修改流程：先改本文件 → 在 `docs/adr/` 记一条 → 成员 A 批准 → 再改代码。
+> **本文件是契约。** 修改流程：先改本文件 → 在 `docs/adr/` 记一条 → 人审阅合并这个文档 PR → 再改代码。
 > Beta 0.1 只需要下面标 ✅ 的实体；其余先占位，不建表。
 
 ## 1. 标识与哈希约定
@@ -153,7 +153,7 @@ enum class ProvenanceKind { READING, LECTURE, ANNOTATION, EXPRESSION }
 - `bindingFingerprint` = 段落内所有术语绑定按 `start` 排序后，拼接 `"$termId=$senseId"` 再取 SHA-256 前 16 位。
 - 译文缓存键 = `(segmentId, bindingFingerprint)`。某个术语改了义项，只有含该术语的段落指纹会变，其他段落的缓存不受影响。
 
-## 4. 渐隐策略接口（成员 A 实现，`core/domain/fade/`）
+## 4. 渐隐策略接口（`core/domain/fade/`）
 
 ```kotlin
 data class FadeInput(
@@ -175,7 +175,7 @@ fun decideFadeLevel(input: FadeInput): FadeLevel
 
 规则以计划书 2.3 K4 为准；定义、定理段落在 `Auto` 下最多到 `L1_TERMS_KEPT`。
 
-## 5. 纠错传播（成员 B 实现，客户端）
+## 5. 纠错传播（客户端）
 
 1. 新建 `Authority.PERSONAL` 的 `Sense`（或选用已有义项），更新 `Term.chosenSenseId`，`CourseSpace.glossaryVersion += 1`。
 2. 通过 `TermBinding` 反向查出所有含该术语的段落，把对应 `Translation.stale` 置为 `true`，并写入 `Correction`。
