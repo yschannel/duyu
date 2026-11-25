@@ -109,10 +109,11 @@
   | 可做 | 再加 `NEGATION`、`MODAL`、`COMPARISON`、`FORMULA_ALTERED` |
 
   规则校验**在服务端完成**，客户端直接展示。必做档的两条规则：
-  - `LOW_CONFIDENCE_TERM`：请求里某个绑定的 `confidence`（来自 `/v1/terms/extract` 的义项置信度，客户端存在 `TermBinding.confidence`）低于服务端配置 `LOW_CONFIDENCE_THRESHOLD`（默认 0.6）时，对该绑定的原文区间输出一条。由 T-21 实现并验收。
+  - `LOW_CONFIDENCE_TERM`：请求里某个绑定的 `confidence`（来自 `/v1/terms/extract` 的义项置信度，客户端存在 `TermBinding.confidence`）低于 `LOW_CONFIDENCE_THRESHOLD`（固定 0.6，与 `data-model.md` 第 3 节是同一个常量）时，对该绑定的原文区间输出一条。由 T-21 实现并验收。
   - `TERM_MISMATCH`：见下一条。由 T-09 实现并验收。
 - `term_usage.matched = false` 时，服务端先尝试自动修复一次；修复失败则输出 `TERM_MISMATCH` 疑点。
-- 服务端缓存键：`(segment_text 的哈希, bindings 的指纹, prompt_version, model_id)`。
+- 服务端缓存键：`(segment_text 的哈希, bindings 的指纹, prompt_version, model_id)`；这里的 bindings 指纹只含 `term_id`、`translation` 和起止位置，**不含 `confidence`**。
+- 服务端缓存只存模型产出（`text`、`term_usage`、`TERM_MISMATCH` 修复的结果）。规则类疑点（`LOW_CONFIDENCE_TERM`，以及应做、可做档的数字、单位等校验）**每次响应都按本次请求重新计算**，缓存命中也一样。所以同一段只改 `confidence` 再请求，命中缓存也会得到正确的疑点。
 - 某段失败时输出 `{"type":"segment_error","segment_id":"...","code":"CONTENT_BLOCKED"}`，其余段落继续。
 
 ## 4. `POST /v1/explain`：段落讲解 / 拆句

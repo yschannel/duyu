@@ -83,8 +83,9 @@ data class TermBinding(
     val senseId: String,
     val start: Int,
     val end: Int,
-    val confidence: Float,                // 0..1
+    val confidence: Float,                // 0..1，来自 /v1/terms/extract 的义项置信度
 )
+// 绑定的身份 = (segmentId, start, end)：同一段落内不会有两个起止位置相同的绑定。
 
 // ✅ 译文
 data class Translation(
@@ -97,8 +98,8 @@ data class Translation(
     val modelId: String,
     val promptVersion: String,
     val isOffline: Boolean,               // 离线降级产出
-    val stale: Boolean,                   // 纠错后待更新
     val createdAt: Long,
+    // 不存"是否过期"：译文能不能用，只看 bindingFingerprint 是否等于段落当前指纹（第 3 节）
 )
 data class TermUsage(
     val termId: String,
@@ -122,9 +123,15 @@ data class Correction(
     val termId: String,
     val fromSenseId: String,
     val toSenseId: String,                // 新建的 PERSONAL 义项或已有义项
-    val affectedSegmentIds: List<String>,
+    val changes: List<BindingChange>,     // 本次实际改动的每一个绑定，撤销时按它原样还原
     val createdAt: Long,
     val undone: Boolean,
+)
+data class BindingChange(
+    val segmentId: String,
+    val start: Int, val end: Int,         // 与 segmentId 一起确定是哪一个绑定
+    val beforeSenseId: String,
+    val afterSenseId: String,
 )
 
 // ✅ 掌握度（Beta 0.1 只用 state，其余字段为 Beta 0.5 的 FSRS 预留）
@@ -152,8 +159,11 @@ enum class ProvenanceKind { READING, LECTURE, ANNOTATION, EXPRESSION }
 
 ## 3. 译文缓存与失效
 
-- `bindingFingerprint` = 段落内所有术语绑定按 `start` 排序后，拼接 `"$termId=$senseId"` 再取 SHA-256 前 16 位。
+- 常量 `LOW_CONFIDENCE_THRESHOLD = 0.6`。客户端和服务端（`backend-api.md` 第 3 节）用同一个值；要改必须同时改两份契约。
+- `bindingFingerprint` = 段落内所有术语绑定按 `start` 排序后，拼接 `"$termId=$senseId:$band"` 再取 SHA-256 前 16 位。`band` 是 `L`（`confidence < LOW_CONFIDENCE_THRESHOLD`）或 `H`。这样绑定的置信度跨过阈值时指纹会变，不会复用带着旧疑点的译文；阈值同侧的小幅变化不触发重译。
 - 译文缓存键 = `(segmentId, bindingFingerprint)`。某个术语改了义项，只有含该术语的段落指纹会变，其他段落的缓存不受影响。
+- **译文是否可用，只有这一条规则**：存在 `bindingFingerprint` 等于段落当前指纹的 `Translation`，就用它；否则该段"需要翻译"——视口内立即请求，视口外滚动到时再请求。等待期间显示原文；如果该段有别的指纹下的较早译文，可以显示它并标注"正在更新"。纠错、撤销、重新抽取术语都走这一条，没有例外。
+- 旧指纹下的译文不删除（撤销时可能再次用到）；Beta 0.1 不做清理。
 
 ## 4. 渐隐策略接口（`core/domain/fade/`）
 
@@ -189,14 +199,19 @@ T-17 的表驱动测试和 T-22 的旅程 A 验收共用以上定义。
 
 ## 5. 纠错传播（客户端）
 
+原则：**记快照，按快照还原**。撤销不靠"把 `to` 改回 `from`"推算，而是把本次实际改过的每一个绑定原样改回去；译文是否可用一律按第 3 节判断，撤销没有特殊的缓存规则。
+
 记号：本次纠错把术语 `t` 从义项 `from` 改为 `to`。
 
 1. 新建 `Authority.PERSONAL` 的 `Sense`（或选用已有义项）作为 `to`，`Term.chosenSenseId = to`，`CourseSpace.glossaryVersion += 1`。
-2. 找出**本课程内、`termId = t` 且 `senseId = from`** 的全部 `TermBinding`，记下它们所在的段落 ID。同一 `termId` 绑定到其他义项的段落、其他课程的段落都不受影响（见 `docs/plan/risks.md` R2）。
-3. 把这些绑定的 `senseId` 改为 `to`，重新计算所在段落的 `bindingFingerprint`（第 3 节），把对应 `Translation.stale` 置为 `true`。写入 `Correction(fromSenseId = from, toSenseId = to, affectedSegmentIds = 第 2 步的段落 ID)`。第 1–3 步在同一个数据库事务里完成。
-4. 视口内段落立即请求重译（带新约束）；视口外段落滚动到时再更新。
-5. 撤销：只能撤销该术语**最近一次**未撤销的 `Correction`（更早的按时间倒序逐个撤销）。在同一个事务里：`affectedSegmentIds` 中 `termId = t` 且 `senseId = to` 的绑定改回 `from`；`Term.chosenSenseId = from`；`glossaryVersion += 1`；`Correction.undone = true`。段落指纹随之变回旧值，按缓存键 `(segmentId, 旧指纹)` 命中原来的译文，不需要重译。
-6. 连续纠错：第二次纠错（`to → x`）的第 2 步按 `senseId = to` 查找，能找到第一次纠错改过的段落。
+2. 找出**本课程内、`termId = t` 且 `senseId = from`** 的全部 `TermBinding`。同一 `termId` 绑定到其他义项的绑定（包括同一段落里的另一处）、其他课程的绑定都不动（见 `docs/plan/risks.md` R2）。
+3. 对第 2 步的每个绑定，记一条 `BindingChange(segmentId, start, end, before = from, after = to)`，再把它的 `senseId` 改为 `to`。写入 `Correction(fromSenseId = from, toSenseId = to, changes = 这些记录)`。第 1–3 步在同一个数据库事务里完成。
+4. 受影响段落的指纹随之改变，按第 3 节的规则显示和请求译文。
+5. 撤销：只能撤销该术语**最近一次**未撤销的 `Correction`（更早的按时间倒序逐个撤销）。在同一个事务里：对 `changes` 里的每一条，找到 `(segmentId, start, end)` 对应的绑定，确认它当前的 `senseId == after`，再改为 `before`（任何一条不满足就整个撤销失败并报错，不做部分还原）；`Term.chosenSenseId = fromSenseId`；`glossaryVersion += 1`；`Correction.undone = true`。之后按第 3 节显示：旧指纹下有译文就直接用，没有（比如当时一直在视口外、从未翻译过）就按"需要翻译"处理。
+6. 连续纠错：第二次纠错（`to → x`）的第 2 步按 `senseId = to` 查找，能找到第一次改过的绑定；它自己的 `changes` 只记录第二次实际改动的绑定。
 7. 性能（应做档，T-28）：第 2–3 步在 1000 段文档上 ≤ 1 s。必做档只要求正确性。
 
-T-20 的用例至少覆盖：同一 `termId` 绑定到其他义项的段落不受影响；其他课程不受影响；连续两次纠错后逐次撤销，每一步的译文和指纹都与对应时刻一致。
+T-20 的用例至少覆盖：
+- 同一 `termId` 绑定到其他义项的段落不受影响；其他课程不受影响。
+- 同一段落里 `t` 出现两处、分别绑定 `s1`、`s3`：做 `s1 → s3`、`s3 → s4`，再逐次撤销，每一步的绑定组合和指纹都与对应时刻一致，最终回到 `(s1, s3)`。
+- 段落一直在视口外，连续纠错后撤销：旧指纹下没有译文时，该段按"需要翻译"处理，滚动到时请求，不报错、不显示错配的译文。

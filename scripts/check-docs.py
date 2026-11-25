@@ -19,6 +19,7 @@ SUB_AGENTS_LIMIT = 40
 RECORD_LIMITS = {"docs/memory/status.md": 30, "docs/memory/lessons.md": 20}
 INDEX_PATH = "docs/INDEX.md"
 INDEX_ENTRY = re.compile(r"^\s*-\s+`(docs/[^`\s]+)`")
+FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 HANDOFF_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-[^-\s]+-[^\s]+\.md$")
 ANON_WORDS_FILE = ".anon-words"  # 每行一个不能出现的词（学校名、真实姓名等），本身不进仓库
 
@@ -74,12 +75,16 @@ def index_entries() -> tuple[set[str], list[str]]:
     """返回（文件条目，目录条目）。只认以 - `路径` 开头的行，正文里顺带提到的路径不算。"""
     text = read_text(INDEX_PATH) or ""
     entries: list[str] = []
-    in_fence = False
+    fence = ""  # 当前打开的围栏，如 "```" 或 "````"；空串表示不在围栏里
     for line in text.splitlines():
-        if line.lstrip().startswith(("```", "~~~")):
-            in_fence = not in_fence  # 围栏代码块里的示例不算登记
+        if m := FENCE.match(line):
+            marker = m.group(1)
+            if not fence:
+                fence = marker  # 打开围栏：围栏里的示例不算登记
+            elif marker[0] == fence[0] and len(marker) >= len(fence) and not line.strip()[len(marker):]:
+                fence = ""  # 只有同种字符、长度不短于开头、后面没有别的内容的行才能关闭
             continue
-        if not in_fence and (m := INDEX_ENTRY.match(line)):
+        if not fence and (m := INDEX_ENTRY.match(line)):
             entries.append(m.group(1))
     dirs = [e for e in entries if e.endswith("/")]
     return {e for e in entries if not e.endswith("/")}, dirs
