@@ -42,7 +42,7 @@
 
 ## 接收（接手的会话填写）
 
-- 工具 / 模型、时间：
-- 实际检出的 SHA（与上面一致吗）：
-- 重跑的关键检查及结果：
-- 发现的缺失或矛盾（有的话先停下来问人）：
+- 工具 / 模型、时间：Claude Code（claude-opus-5-5），2026-11-25，接手做 T-02
+- 实际检出的 SHA（与上面一致吗）：main `2f57d88`（即 PR #16 合入本交接后的提交，基于上面的 `c07d9e3`，一致）
+- 重跑的关键检查及结果：`python scripts/check-docs.py`，Windows 本机 Python 3.10，退出码 0
+- 发现的缺失或矛盾（有的话先停下来问人）：无。本机没有 Docker，`docker compose up` 的验收改由 CI 的 compose-smoke 任务证明
