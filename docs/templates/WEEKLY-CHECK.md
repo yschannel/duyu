@@ -4,7 +4,7 @@
 
 ## agent 第一步：健康报告
 
-执行 `git pull`，读 `docs/plan/beta-0.1-issues.md`、`docs/memory/status.md`、上一份 `docs/checks/` 记录，用 `gh` 查看 PR 和 CI，然后输出：
+按 `NEXT-STEP.md` 的"读状态"一节，**从 `origin/main` 读**排期表、`status.md` 和上一份 `docs/checks/` 记录（不读当前分支），用 `gh` 查看 PR 和 main 的 CI；"已完成"的定义也按那一节。然后输出：
 
 | 指标 | 本周数值 | 状态 | 依据 |
 |---|---|---|---|
