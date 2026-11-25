@@ -1,4 +1,4 @@
-# 只追加的记忆文件：两人同时追加时，git 自动保留双方的行，不产生冲突。
+# 只追加的记忆文件：两个 agent 会话（不同 worktree）同时追加时，git 自动保留双方的行，不产生冲突。
 # 注意：union 合并只在本地 git 合并 / rebase 时生效。GitHub 网页上显示冲突时，
 # 在本地执行 git pull --rebase origin main 再推送即可。
 docs/memory/status.md     merge=union
