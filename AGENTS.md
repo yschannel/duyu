@@ -55,6 +55,9 @@ uv run scripts/run-eval.py --suite terms --baseline eval/baselines/latest.json
 7. **交接**：任务没做完就结束会话、上下文快用完、换工具或模型、有未提交的改动时，按 `docs/templates/HANDOFF.md` 写交接记录（见第 9 节）。任务已完成并且 PR 里有证据时，不用另写交接。
 8. **更新记忆**：在 `docs/memory/status.md` 追加一行；新增了用户可见功能时，更新 `docs/memory/feature-map.md`。
 9. **交给 Codex**：需要 Codex 审查或排查时，在回复最后附一段可直接复制的提示词（按 `docs/templates/CODEX-PROMPT.md`），自带全部背景，并要求按回传块格式回复。
+10. **推荐下一步**：Codex 对本 PR 的结论是"可以合并"后，或人问"下一步做什么"时，按 `docs/templates/NEXT-STEP.md` 的规则算出推荐，附 issue 草稿和开工提示词。人回复"放行"后再用 `gh issue create` 建 issue。只提议、不改计划：降档、调顺序、加任务由人拍板。
+
+人说"**周检**"时（一般在周末），按 `docs/templates/WEEKLY-CHECK.md` 出健康报告和人工验收步骤，人验收后把结果写进 `docs/checks/`。分工的完整说明见 `docs/workflow.md`。
 
 任务大小：一个 issue 0.5–2 个工作日，超过就先拆。探索性实验（spike）最多 1 天，到期交证据和结论。
 

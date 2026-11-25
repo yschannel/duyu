@@ -15,3 +15,4 @@
 | 2026-11-25 | T-01  | 已实现 | Codex 第四轮复核后：段落 ID 带课程，指纹带绑定位置，补 T-20 用例 |
 | 2026-11-25 | T-01  | 已验收 | PR #14 合并；交接记录与 Codex 提示词模板入库，网页会话中的约定同步到仓库 |
 | 2026-11-25 | T-02  | 已测试 | 后端骨架：FastAPI + `/v1/health` + 环境变量配置 + Compose + CI；本地 pytest 15 条、ruff、check-docs 通过，compose 冒烟在 CI 中跑 |
+| 2026-11-26 | T-01  | 已实现 | 改为 agent 推进、人放行：下一步推荐（NEXT-STEP）、每周验收（WEEKLY-CHECK）、workflow 重写 |
