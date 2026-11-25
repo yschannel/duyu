@@ -21,7 +21,7 @@
 |---|---|---|---|---|---|---|
 | T-05 | 必 | `core/model` 按 `data-model.md` 实现；Room 表结构 v1 + DAO + 迁移测试框架 | 所有必做实体有对应表；DAO 单元测试通过；schema JSON 导出到仓库 | T-04 | 6 | B-02 |
 | T-06 | 必 | `/v1/translate`、`/v1/terms/extract` 的 mock 实现 + 契约测试 | 返回符合 `backend-api.md` 的固定数据；契约测试用 JSON Schema 校验 | T-02 | 3 | A-03 |
-| T-07 | 必 | 评测脚本 `scripts/run-eval.py` + 基准集格式 `eval/benchmark/terms.jsonl` | 对假模型出 Markdown 报告，含样本数、正确率、与基线的差值，以及相对基线**新增的失败项**逐条列表；正确率低于 85% 时退出码非 0（新增失败项不改变退出码，由人在 PR 里逐条复核，见 AGENTS.md 第 6 节） | T-02 | 3 | A-04 |
+| T-07 | 必 | 评测脚本 `scripts/run-eval.py` + 基准集格式 `eval/benchmark/terms.jsonl`。**基于已有分支 `feat/a-04-eval-script`（旧 PR #13，已关闭未合并）继续，不从头写**：先 rebase 到最新 main，再按本行验收标准改门槛规则 | 对假模型出 Markdown 报告，含样本数、正确率、与基线的差值，以及相对基线**新增的失败项**逐条列表；正确率低于 85% 时退出码非 0（新增失败项不改变退出码，由人在 PR 里逐条复核，见 AGENTS.md 第 6 节） | T-02 | 3 | A-04 |
 | T-08 | 必 **[人]** | 用 DeepSeek 从数据结构教材抽 80 条候选术语（含上下文），本人标注 50 条进 benchmark、20 条进 dev | `terms.jsonl` 50 条、`eval/dev/` 20 条；标注规则写进 `eval/README.md` | T-07 | 5 | A-05 |
 
 ## 第 3 周（12/8 – 12/14）：导入与阅读　→ G1（12/14）检查点
