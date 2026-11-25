@@ -74,7 +74,7 @@
 ```
 
 - 每次最多 40 个段落；客户端按阅读顺序分批调用。每批结果的入库方式见 `data-model.md` 第 6 节。
-- 响应不带术语和义项的 ID：客户端按 `data-model.md` 第 1 节的业务唯一键（`lemma` → `lemmaKey`；`subject_tag` + `translation`）合并到本课已有的术语，本课已有的术语沿用本课当前选择的义项。
+- 响应不带术语和义项的 ID：客户端按 `data-model.md` 第 1 节的业务唯一键（`lemma` → `lemmaKey`；`subject_tag` + `translation`）合并到本课已有的术语，本课已有的术语沿用本课当前选择的义项；写入绑定的 `confidence` 按 `data-model.md` 第 1 节"新绑定的 `confidence`"的三种情况确定，不直接照搬响应里的值。
 - 服务端先查学科种子词库（`authority = STANDARD`），词库没有的才由模型给出（`authority = MODEL`）。
 
 ## 3. `POST /v1/translate`：术语约束翻译（流式）
@@ -115,7 +115,7 @@
   | 可做 | 再加 `NEGATION`、`MODAL`、`COMPARISON`、`FORMULA_ALTERED` |
 
   规则校验**在服务端完成**，客户端直接展示。必做档的两条规则：
-  - `LOW_CONFIDENCE_TERM`：请求里某个绑定的 `confidence`（来自 `/v1/terms/extract` 的义项置信度，客户端存在 `TermBinding.confidence`）低于 `LOW_CONFIDENCE_THRESHOLD`（固定 0.6，与 `data-model.md` 第 3 节是同一个常量）时，对该绑定的原文区间输出一条。由 T-21 实现并验收。
+  - `LOW_CONFIDENCE_TERM`：请求里某个绑定的 `confidence`（客户端存在 `TermBinding.confidence`，来源见 `data-model.md` 第 1 节和第 5 节：抽取时按三种情况确定，用户纠错确认后为 1.0）低于 `LOW_CONFIDENCE_THRESHOLD`（固定 0.6，与 `data-model.md` 第 3 节是同一个常量）时，对该绑定的原文区间输出一条。由 T-21 实现并验收。
   - `TERM_MISMATCH`：见下一条。由 T-09 实现并验收。
 - `term_usage.matched = false` 时，服务端先尝试自动修复一次；修复失败则输出 `TERM_MISMATCH` 疑点。
 - **模型调用粒度**：一次请求里的每个段落**单独调用一次模型**（`TERM_MISMATCH` 的自动修复是该段的第二次调用）。批里有哪些段落、顺序如何，不影响任何一段的结果和缓存。

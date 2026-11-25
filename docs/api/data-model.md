@@ -10,11 +10,16 @@
 
   | 实体 | 业务唯一键 | 撞键时 |
   |---|---|---|
-  | `Document` | `(courseId, contentHash, parserVersion)` | 重新导入同一文件到同一门课：直接打开已有文档，不再解析、不再抽取术语 |
+  | `Document` | `(courseId, contentHash, parserVersion)` | 重新导入同一文件到同一门课：直接打开已有文档，不再解析；已抽取的段落不再抽取，`termsExtractedAt == null` 的段落继续抽取（第 6 节） |
   | `Term` | `(courseId, lemmaKey)`，`lemmaKey` = `lemma` 转小写（`Locale.ROOT`）、合并连续空白、去首尾空白 | 复用已有 `Term`，把新的 `surfaceForms` 并入（去重） |
   | `Sense` | `(termId, subjectTag, translation)` | 复用已有 `Sense`，不新建 |
 
 - **抽取结果不覆盖本课已有的选择**：某批 `/v1/terms/extract` 返回的术语如果在本课已经存在，新绑定一律用本课当前的 `Term.chosenSenseId`，忽略响应里的 `chosen_sense_index`；只有新建的 `Term` 才按 `chosen_sense_index` 定初始义项。这样纠错改成的 `PERSONAL` 义项不会被后续批次或重新导入冲掉。
+- **新绑定的 `confidence`**（响应里的 `confidence` 是模型对**它自己选的义项**的置信度，不能直接挪给别的义项）：设本课当前义项为 `A`，响应选的义项按 `Sense` 唯一键匹配为 `B`：
+  1. `B == A`：用响应的 `confidence`；
+  2. 否则，`A` 是用户纠错选定的（存在未撤销的 `Correction` 且其 `toSenseId == A`）：`1.0`（用户已确认）；
+  3. 否则（模型和本课的选择不一致）：`0.0`，必定产出 `LOW_CONFIDENCE_TERM`。
+  新建的 `Term` 按 `chosen_sense_index` 定义项，属于情况 1。
 - `Document.contentHash` = 文件字节的 SHA-256（十六进制小写）。
 - `Segment.id` = `sha256("$parserVersion/$courseId/$contentHash/$structurePath/$normalizedText").take(16)`。
   - `parserVersion` 即 `Document.parserVersion`（`Int`，从 1 开始），哈希输入里写成十进制数字，不带前缀或补零：版本 1 的输入以 `"1/"` 开头。PDF 解析库或段落切分规则有任何变化都要加 1。
@@ -95,7 +100,7 @@ data class TermBinding(
     val senseId: String,
     val start: Int,
     val end: Int,
-    val confidence: Float,                // 0..1，来自 /v1/terms/extract 的义项置信度
+    val confidence: Float,                // 0..1，写入规则见第 1 节"新绑定的 confidence"和第 5 节
 )
 // 绑定的身份 = (segmentId, start, end)，全局唯一：segmentId 已经包含课程（第 1 节），
 // 同一段落内也不会有两个起止位置相同的绑定。数据库里以这三列作唯一键。
@@ -146,6 +151,8 @@ data class BindingChange(
     val start: Int, val end: Int,         // 与 segmentId 一起确定是哪一个绑定
     val beforeSenseId: String,
     val afterSenseId: String,
+    val beforeConfidence: Float,          // 撤销时连同义项一起还原
+    val afterConfidence: Float,
 )
 
 // ✅ 掌握度（Beta 0.1 只用 state，其余字段为 Beta 0.5 的 FSRS 预留）
@@ -228,12 +235,15 @@ T-17 的表驱动测试和 T-22 的旅程 A 验收共用以上定义。
 
 1. 新建 `Authority.PERSONAL` 的 `Sense`（或选用已有义项）作为 `to`，`Term.chosenSenseId = to`，`CourseSpace.glossaryVersion += 1`。
 2. 找出**本课程内、`termId = t` 且 `senseId = from`** 的全部 `TermBinding`。同一 `termId` 绑定到其他义项的绑定（包括同一段落里的另一处）、其他课程的绑定都不动（见 `docs/plan/risks.md` R2）。
-3. 对第 2 步的每个绑定，记一条 `BindingChange(segmentId, start, end, before = from, after = to)`，再把它的 `senseId` 改为 `to`。写入 `Correction(fromSenseId = from, toSenseId = to, changes = 这些记录)`。第 1–3 步在同一个数据库事务里完成。
+3. 对第 2 步的每个绑定，记一条 `BindingChange(segmentId, start, end, before = from, after = to, beforeConfidence = 当前值, afterConfidence = 1.0)`，再把它的 `senseId` 改为 `to`、`confidence` 改为 `1.0`（用户已确认，第 1 节情况 2）。写入 `Correction(fromSenseId = from, toSenseId = to, changes = 这些记录)`。第 1–3 步在同一个数据库事务里完成。
 4. 受影响段落的指纹随之改变，按第 3 节的规则显示和请求译文。
-5. 撤销：只能撤销该术语**最近一次**（`seq` 最大）未撤销的 `Correction`（更早的按 `seq` 倒序逐个撤销）。在同一个事务里：对 `changes` 里的每一条，找到 `(segmentId, start, end)` 对应的绑定，确认它当前的 `senseId == after`，再改为 `before`（任何一条不满足就整个撤销失败并报错，不做部分还原）；`Term.chosenSenseId = fromSenseId`；`glossaryVersion += 1`；`Correction.undone = true`。之后按第 3 节显示：旧指纹下有译文就直接用，没有（比如当时一直在视口外、从未翻译过）就按"需要翻译"处理。
+5. 撤销：只能撤销该术语**最近一次**（`seq` 最大）未撤销的 `Correction`（更早的按 `seq` 倒序逐个撤销）。在同一个事务里：对 `changes` 里的每一条，找到 `(segmentId, start, end)` 对应的绑定，确认它当前的 `senseId == after`，再把 `senseId` 改为 `before`、`confidence` 改为 `beforeConfidence`（任何一条不满足就整个撤销失败并报错，不做部分还原）；`Term.chosenSenseId = fromSenseId`；`glossaryVersion += 1`；`Correction.undone = true`。之后按第 3 节显示：旧指纹下有译文就直接用，没有（比如当时一直在视口外、从未翻译过）就按"需要翻译"处理。
 6. 连续纠错：第二次纠错（`to → x`）的第 2 步按 `senseId = to` 查找，能找到第一次改过的绑定；它自己的 `changes` 只记录第二次实际改动的绑定。
 7. 性能（应做档，T-28）：第 2–3 步在 1000 段文档上 ≤ 1 s。必做档只要求正确性。
-8. 抽取未完成时纠错：纠错之后才入库的绑定，按入库那一刻的 `chosenSenseId` 写入（第 1 节），不属于任何 `Correction.changes`。撤销只还原 `changes` 记录的绑定，不追改这些后来的绑定——这是"按快照还原"的直接结果，不是例外。
+8. **迟到绑定并入快照**（抽取未完成时纠错）：纠错的 `from` 总是纠错那一刻的 `chosenSenseId`，所以术语 `t` 未撤销的 `Correction` 按 `seq` 排列是一条链 `C1(s0→s1)、C2(s1→s2)…Ck(→sk)`，`sk` 就是当前 `chosenSenseId`。某批抽取给已有术语 `t` 写入新绑定时，在**同一个事务**里：
+   - 绑定按 `sk` 写入，`confidence` 按第 1 节规则（情况 2，即 `1.0`）；
+   - 对链上每个 `Ci`，向它的 `changes` 追加一条 `BindingChange(before = Ci.from, after = Ci.to)`；`afterConfidence = 1.0`；`beforeConfidence` 对 `C1` 按第 1 节规则以 `s0` 为本课义项计算（只能是情况 1 或 3），对其余 `Ci` 为 `1.0`。
+   这样逐次撤销到 `C1` 时，迟到的绑定和纠错前就入库的绑定一样回到 `s0`，满足 F9"撤销后完全恢复"。已撤销的 `Correction` 不追加。
 
 T-20 的用例至少覆盖：
 - 同一 `termId` 绑定到其他义项的段落不受影响；其他课程不受影响。
@@ -241,7 +251,8 @@ T-20 的用例至少覆盖：
 - 同一份 PDF 导入两门课，在一门课里纠错和撤销，另一门课的绑定和译文不变。
 - 同一段落里 `t` 出现两处、分别绑定 `s1`、`s3`：做 `s1 → s3`、`s3 → s4`，再逐次撤销，每一步的绑定组合和指纹都与对应时刻一致，最终回到 `(s1, s3)`。
 - 段落一直在视口外，连续纠错后撤销：旧指纹下没有译文时，该段按"需要翻译"处理，滚动到时请求，不报错、不显示错配的译文。
-- 文档还有未抽取的段落时做纠错，之后某批抽取才入库的绑定按入库时的 `chosenSenseId`（即 `to`）写入；撤销只还原 `changes` 里的绑定，这些后来的绑定保持 `to`（见第 8 步）。
+- 迟到绑定（第 8 步）：做 `s0 → s1`、`s1 → s2` 后某批抽取写入 `t` 的新绑定（模型选 `s0`、`0.9`），绑定为 `(s2, 1.0)`；撤销一次回到 `(s1, 1.0)`，再撤销回到 `(s0, 0.9)`，与纠错前入库的绑定状态一致；若模型选的是别的义项，最终为 `(s0, 0.0)`。
+- 撤销后再重放同一批抽取结果（第 6 节第 2 步）：已抽取的段落被跳过，绑定不变。
 
 ## 6. 落库约定（Room，`core/database`）
 
@@ -255,7 +266,8 @@ ADR-0003 D2、D4。表名、索引、DAO 命名和 converter 实现由 T-05 定�
 
 **外键与删除**（Beta 0.1 没有删除课程、文档的功能，这里先定方向，免得以后改表）
 - 级联删除：`CourseSpace` → `Document`、`Term`、`Correction`、`ReadingDay`；`Document` → `Segment`；`Segment` → `TermBinding`、`Translation`；`Term` → `Sense`、`Mastery`、`Provenance`。
-- 禁止删除（RESTRICT）：被 `TermBinding.senseId` 或 `Term.chosenSenseId` 引用的 `Sense`。
+- `Sense` 不单独删除：Beta 0.1 只在删除所属 `Term`（随课程级联）时删除 `Sense`。原因是 `Correction` 的 `fromSenseId` / `toSenseId` 和 `changes` 里的 `beforeSenseId` / `afterSenseId` 也引用义项，而 `changes` 是 JSON 列，外键管不到。被 `TermBinding.senseId`、`Term.chosenSenseId` 引用的 `Sense` 另加 RESTRICT。
+- `Term.chosenSenseId → Sense` 与 `Sense.termId → Term` 互相引用：外键声明为延迟检查（`deferred = true`，事务提交时才检查），新建术语时先写 `Term`、`Sense` 再提交。具体由 T-05 实现并测试。
 - `Provenance.docId` / `segmentId` 删除时置空（SET NULL）。
 
 **事务入口**
@@ -263,8 +275,9 @@ ADR-0003 D2、D4。表名、索引、DAO 命名和 converter 实现由 T-05 定�
 
 **导入的提交单元**
 1. 解析完成后，在**一个事务**里写入 `Document` 和它的全部 `Segment`（`termsExtractedAt = null`）。这之后就能阅读原文，断网也一样。
-2. 按阅读顺序每批最多 40 段调用 `/v1/terms/extract`；每批结果在**一个事务**里写入：按第 1 节的唯一键合并 `Term`、`Sense`，删除并重写这些段落的 `TermBinding`，再把这些段落的 `termsExtractedAt` 设为当前时刻。
-3. 某批失败：该批段落保持 `termsExtractedAt = null`，已提交的批次不回滚。重试只发 `termsExtractedAt == null` 的段落；同一批重复提交得到相同结果（幂等）。
-4. 第 3 节：`termsExtractedAt == null` 的段落不请求翻译。
+2. 按阅读顺序每批最多 40 段调用 `/v1/terms/extract`；每批结果在**一个事务**里写入，**只处理事务内重新读到 `termsExtractedAt == null` 的段落**，其余段落的结果整段丢弃：按第 1 节的唯一键合并 `Term`、`Sense`，写入这些段落的 `TermBinding`（义项、置信度按第 1 节，已有纠错的术语按第 5 节第 8 步并入快照），再把这些段落的 `termsExtractedAt` 设为当前时刻。
+3. 某批失败：该批段落保持 `termsExtractedAt = null`，已提交的批次不回滚。重试只发 `termsExtractedAt == null` 的段落。同一批结果重复提交（包括中间做过纠错和撤销）时，第 2 次起所有段落都已抽取，整批跳过，不改动任何绑定——幂等靠"已抽取就跳过"保证，不靠重写。
+4. 续跑：进程被杀、断网或用户离开后，下次打开该文档（包括重新导入同一文件，第 1 节）时，对 `termsExtractedAt == null` 的段落从第 2 步继续，不重新解析。
+5. 第 3 节：`termsExtractedAt == null` 的段落不请求翻译。
 
-T-05 的 DAO 测试至少覆盖：重新导入同一文件不新建 `Document`、不撞段落主键；两批结果含同一 `lemmaKey` 只得到一个 `Term`；已有 `Term` 的新绑定用本课的 `chosenSenseId`；某批事务中途失败，该批段落的绑定和 `termsExtractedAt` 都不变。
+T-05 的 DAO 测试至少覆盖：重新导入同一文件不新建 `Document`、不撞段落主键，并继续抽取未完成的段落；同一批结果提交两次，第二次不改动任何绑定；模型选的义项与本课不同时按第 1 节三种情况写 `confidence`；两批结果含同一 `lemmaKey` 只得到一个 `Term`；已有 `Term` 的新绑定用本课的 `chosenSenseId`；某批事务中途失败，该批段落的绑定和 `termsExtractedAt` 都不变。
