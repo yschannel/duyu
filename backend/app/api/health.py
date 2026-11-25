@@ -1,4 +1,7 @@
-"""GET /v1/health，契约见 docs/api/backend-api.md 第 1 节。"""
+"""GET /v1/health，契约见 docs/api/backend-api.md 第 1 节。
+
+免鉴权：Docker 健康检查和负载均衡探测拿不到内测令牌。
+"""
 
 from typing import Annotated, Literal
 
