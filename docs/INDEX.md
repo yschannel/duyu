@@ -6,6 +6,7 @@
 ## 每次都读（很短）
 - `docs/memory/status.md` — 当前阶段、最近完成的 issue — 每个任务开始时
 - `docs/handoffs/` — 交接记录，按日期命名 — 每个任务开始时读最近一份；接手中断的任务时读对应那份
+- `docs/checks/` — 每周验收记录（健康报告 + 人工验收结果），按 ISO 周号命名 — 推荐下一步、做周检时读最近一份
 
 ## 按任务读
 
@@ -24,9 +25,9 @@
 - `docs/memory/feature-map.md` — 每个功能的入口、代码位置、验证方式 — 改动或验证某个已有功能时
 - `docs/memory/lessons.md` — 还没能自动化的教训 — 改动与某条教训相关的模块时（按表格第一列搜索）
 - `docs/memory/glossary.md` — 项目名词 — 遇到不认识的项目术语时
-- `docs/templates/` — 交接记录、给 Codex 的提示词（`CODEX-PROMPT.md`）等模板 — 写交接、生成 Codex 提示词时
+- `docs/templates/` — 交接记录、给 Codex 的提示词（`CODEX-PROMPT.md`）、下一步推荐（`NEXT-STEP.md`）、每周验收（`WEEKLY-CHECK.md`）等模板 — 写交接、生成 Codex 提示词、推荐下一步、做周检时
 
 ### 给人看的（agent 一般不用读）
-- `docs/workflow.md` — 一人开发的工具分工、审查规则和节奏
+- `docs/workflow.md` — 人和 agent 的分工、日常循环、并行与会话、审查规则、每周验收
 - `docs/research/` — 用户研究和技术实验的结果
 - `docs/ai-logs/` — AI 交互记录归档
