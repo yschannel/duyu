@@ -1,0 +1,48 @@
+name: backend
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: 安装依赖（按 uv.lock）
+        run: uv sync --frozen
+      - name: ruff 检查
+        run: uv run ruff check .
+      - name: ruff 格式
+        run: uv run ruff format --check .
+      - name: pytest
+        run: uv run pytest
+
+  compose-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose up 并等待健康
+        env:
+          DUYU_GIT_SHA: ${{ github.sha }}
+        run: docker compose up --build --detach --wait --wait-timeout 120
+      - name: GET /v1/health 返回 200
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          code=$(curl -s -o body.json -w '%{http_code}' http://127.0.0.1:8000/v1/health)
+          cat body.json; echo
+          test "$code" = "200"
+          python3 -c "import json,os; b=json.load(open('body.json')); assert b=={'status':'ok','version':os.environ['EXPECTED_SHA']}, b"
+      - name: 失败时打印日志
+        if: failure()
+        run: docker compose logs
+      - name: 清理
+        if: always()
+        run: docker compose down

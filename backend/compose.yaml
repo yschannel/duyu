@@ -1,0 +1,16 @@
+# 用法见 backend/README.md
+# 配置只走环境变量：在 shell 里设置，或 docker compose --env-file ../.env up。
+# 变量含义见仓库根目录 .env.example；这里不引用 env_file，镜像里也不放 .env。
+# 健康检查定义在 Dockerfile 的 HEALTHCHECK 里。
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      LLM_DEFAULT_MODEL: ${LLM_DEFAULT_MODEL:-}
+      DUYU_BETA_TOKENS: ${DUYU_BETA_TOKENS:-}
+      WEEKLY_TOKEN_LIMIT: ${WEEKLY_TOKEN_LIMIT:-400000}
+      DUYU_GIT_SHA: ${DUYU_GIT_SHA:-dev}
+    restart: unless-stopped
