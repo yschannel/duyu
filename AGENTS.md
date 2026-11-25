@@ -51,7 +51,7 @@ uv run scripts/run-eval.py --suite terms --baseline eval/baselines/latest.json
 3. **先写失败的测试**，再写实现。
 4. **只改 issue 允许的文件范围**。需要改契约（`core/model`、`core/database`、`docs/api/`）时，停下来说明原因，不要自行修改。
 5. **自证**：运行第 3 节的相关命令；涉及界面的改动附 Roborazzi 截图测试和手动操作截图（T-29 落地后改为运行 `verify-android.sh`）；涉及提示词或模型的改动运行 `run-eval.py` 并附分数对比。
-6. **开 PR**：按 `.github/pull_request_template.md` 填写，附上证据。没有证据的 PR 视为未完成。
+6. **开 PR**：标题以 `[T-xx]` 开头，正文写 `Closes #<issue>`；按 `.github/pull_request_template.md` 填写，附上证据。没有证据的 PR 视为未完成。PR 合并即视为人已验收，不另开 PR 补记录。
 7. **交接**：任务没做完就结束会话、上下文快用完、换工具或模型、有未提交的改动时，按 `docs/templates/HANDOFF.md` 写交接记录（见第 9 节）。任务已完成并且 PR 里有证据时，不用另写交接。
 8. **更新记忆**：在 `docs/memory/status.md` 追加一行；新增了用户可见功能时，更新 `docs/memory/feature-map.md`。
 9. **交给 Codex**：需要 Codex 审查或排查时，在回复最后附一段可直接复制的提示词（按 `docs/templates/CODEX-PROMPT.md`），自带全部背景，并要求按回传块格式回复。
