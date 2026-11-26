@@ -31,7 +31,7 @@
 # 仓库规则自检（任何改动都要跑）
 python3 scripts/check-docs.py
 
-# Android
+# Android（需要 JDK 21：JAVA_HOME 指向 JDK 21 再跑；detekt 1.23.8 在 JDK 26 上无法运行；CI 同样用 JDK 21）
 cd android && ./gradlew ktlintCheck detekt testDebugUnitTest assembleDebug
 cd android && ./gradlew verifyRoborazziDebug        # 截图测试
 ./scripts/verify-android.sh journey-a               # 在模拟器上走旅程 A 并截图（T-29 之后可用）
