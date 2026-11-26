@@ -93,11 +93,12 @@ def build_payload(request: LlmRequest) -> dict[str, Any]:
 
 
 def parse_completion(response: httpx.Response) -> Completion:
-    """解析并校验上游响应。model、finish_reason、usage 会进日志、计量和缓存，必须严格校验。"""
+    """解析并校验上游响应。model、finish_reason、usage 会进结果、计量和缓存，必须严格校验。"""
     try:
         body = response.json()
         choice = body["choices"][0]
-        finish_reason = _identifier(choice.get("finish_reason") or "", allow_empty=True)
+        raw_finish = choice.get("finish_reason")
+        finish_reason = _identifier("" if raw_finish is None else raw_finish, allow_empty=True)
         if finish_reason == "content_filter":
             raise LlmError(LlmErrorCode.CONTENT_BLOCKED, "上游内容审核拦截")
         text = choice["message"]["content"]

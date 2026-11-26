@@ -101,6 +101,8 @@ def test_json_output_sets_response_format_and_omits_unset_params() -> None:
         ({"Retry-After": "0"}, 0.0),
         ({"Retry-After": "soon"}, None),
         ({"Retry-After": "-3"}, None),
+        ({"Retry-After": "9" * 400}, 86_400.0),
+        ({"Retry-After": "Fri, 31 Dec 9999 23:59:59 GMT"}, 86_400.0),
         ({}, None),
     ],
     ids=[
@@ -112,6 +114,8 @@ def test_json_output_sets_response_format_and_omits_unset_params() -> None:
         "零秒",
         "无法解析",
         "负数",
+        "超长数字封顶一天",
+        "极远日期封顶一天",
         "没有该头",
     ],
 )

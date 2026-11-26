@@ -128,12 +128,14 @@ class LlmGateway:
     def _log_success(
         self, request: LlmRequest, result: LlmResult, started: float, *, attempts: int
     ) -> None:
-        # 只记长度、耗时、token；不记 messages 和输出内容
+        # 日志只放本方掌握的值：请求的型号、长度、耗时、token 数。上游返回的任何字符串
+        # （包括实际型号）都可能回显原文，一律不进日志；实际型号在结果里，供"可核查"。
         logger.info(
-            "llm_call provider=%s model=%s key=%s cached=%s attempts=%d message_chars=%s "
-            "latency_ms=%d input_tokens=%d output_tokens=%d",
+            "llm_call provider=%s model=%s served_model_differs=%s key=%s cached=%s "
+            "attempts=%d message_chars=%s latency_ms=%d input_tokens=%d output_tokens=%d",
             result.provider,
-            result.model_id,
+            request.model_id,
+            result.model_id != request.model_id,
             result.cache_key[:12],
             result.cached,
             attempts,

@@ -4,15 +4,41 @@
 才参与缓存键，网关只认渲染后的 messages 和采样参数。
 """
 
+import math
 from dataclasses import dataclass, field
 from typing import Literal
 
 Role = Literal["system", "user", "assistant"]
 
+MAX_OUTPUT_TOKENS = 65_536
+MAX_STOP_SEQUENCES = 16
 
-def _canonical_number(value: float | None) -> float | None:
-    """0、0.0、-0.0 是同一个采样参数，统一成同一种表示再进缓存键。"""
-    return None if value is None else float(value) + 0.0
+
+def _real(name: str, value: object, *, low: float, high: float, low_open: bool) -> float:
+    """只接受 int/float（不含 bool），有限且在范围内；统一成 float，-0.0 归为 0.0。"""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(f"{name} 必须是数字")
+    number = float(value) + 0.0
+    too_low = number <= low if low_open else number < low
+    if not math.isfinite(number) or too_low or number > high:
+        raise ValueError(f"{name} 超出范围")
+    return number
+
+
+def _positive_int(name: str, value: object, *, high: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= high:
+        raise ValueError(f"{name} 必须是 1–{high} 的整数")
+    return value
+
+
+def _stop_sequences(value: object) -> tuple[str, ...]:
+    if not isinstance(value, tuple | list):
+        raise ValueError("stop 必须是字符串序列")
+    if len(value) > MAX_STOP_SEQUENCES:
+        raise ValueError(f"stop 最多 {MAX_STOP_SEQUENCES} 条")
+    if not all(isinstance(item, str) and item for item in value):
+        raise ValueError("stop 每一条都必须是非空字符串")
+    return tuple(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,7 +50,11 @@ class Message:
 
 @dataclass(frozen=True, slots=True)
 class SamplingParams:
-    """发给供应商的采样参数；全部参与缓存键。None 表示用供应商默认值。"""
+    """发给供应商的采样参数；全部参与缓存键。None 表示用供应商默认值。
+
+    构造时校验并归一（整数转 float、-0.0 转 0.0、列表转元组），之后缓存键和
+    发给上游的请求体读的是同一组字段，不会出现"键相同、请求不同"。
+    """
 
     temperature: float = 0.0
     top_p: float | None = None
@@ -32,11 +62,27 @@ class SamplingParams:
     json_output: bool = False
     stop: tuple[str, ...] = ()
 
+    def __post_init__(self) -> None:
+        normalized: dict[str, object] = {
+            "temperature": _real("temperature", self.temperature, low=0, high=2, low_open=False),
+            "top_p": None
+            if self.top_p is None
+            else _real("top_p", self.top_p, low=0, high=1, low_open=True),
+            "max_tokens": None
+            if self.max_tokens is None
+            else _positive_int("max_tokens", self.max_tokens, high=MAX_OUTPUT_TOKENS),
+            "stop": _stop_sequences(self.stop),
+        }
+        if not isinstance(self.json_output, bool):
+            raise ValueError("json_output 必须是布尔值")
+        for name, value in normalized.items():
+            object.__setattr__(self, name, value)
+
     def key_fields(self) -> dict[str, object]:
         """参与缓存键的全部字段（含未设置的），字段名固定。"""
         return {
-            "temperature": _canonical_number(self.temperature),
-            "top_p": _canonical_number(self.top_p),
+            "temperature": self.temperature,
+            "top_p": self.top_p,
             "max_tokens": self.max_tokens,
             "response_format": "json_object" if self.json_output else "text",
             "stop": list(self.stop),
