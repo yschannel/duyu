@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 窗口主题只负责启动前的背景色；界面配色在 Compose 的 FerryTheme 里 -->
+    <style name="Theme.Ferry" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>

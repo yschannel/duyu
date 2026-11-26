@@ -1,0 +1,53 @@
+name: android
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # 构建只需要读代码
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      # 这一步只确认固定了 SHA-256；真正的校验由 gradlew 在下载发行包时按这个值完成
+      - name: 确认包装器固定了发行包 SHA-256
+        run: grep -q '^distributionSha256Sum=' gradle/wrapper/gradle-wrapper.properties
+      - name: ktlint、detekt、单元测试、assembleDebug
+        run: ./gradlew --no-daemon ktlintCheck detekt testDebugUnitTest assembleDebug
+      - name: 截图测试（与仓库里的基准图比对）
+        run: ./gradlew --no-daemon verifyRoborazziDebug
+      - name: 失败时上传报告和截图差异
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-reports
+          path: |
+            android/app/build/reports/
+            android/app/build/outputs/roborazzi/
+            android/app/build/test-results/
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    # gitleaks-action 在 PR 上要读取 PR 的提交列表；只给只读权限
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
