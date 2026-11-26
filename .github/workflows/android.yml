@@ -36,6 +36,10 @@ jobs:
 
   gitleaks:
     runs-on: ubuntu-latest
+    # gitleaks-action 在 PR 上要读取 PR 的提交列表；只给只读权限
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
