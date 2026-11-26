@@ -10,6 +10,8 @@ from typing import Literal
 
 Role = Literal["system", "user", "assistant"]
 
+# 产品侧上限，不是供应商上限：Beta 0.1 的单段翻译和术语抽取远用不到这么多输出；
+# 以后真需要更大值（或要限制 stop 长度）时在这里调整，并补对应用例。
 MAX_OUTPUT_TOKENS = 65_536
 MAX_STOP_SEQUENCES = 16
 

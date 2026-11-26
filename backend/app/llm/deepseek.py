@@ -4,6 +4,7 @@
 错误消息里不放响应体：上游的错误信息可能回显请求内容。
 """
 
+import logging
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -15,6 +16,21 @@ from pydantic import SecretStr
 from app.llm.errors import LlmError, LlmErrorCode, RateLimitedError, TransientError
 from app.llm.retry import parse_retry_after
 from app.llm.types import Completion, LlmRequest, Usage
+
+_HTTP_CLIENT_LOGGERS = ("httpx", "httpcore")
+
+
+def _silence_http_client_logs() -> None:
+    """httpx 的 INFO 日志会原样带出上游可控的 reason phrase（可能回显原文），
+    httpcore 的 DEBUG 日志会带出请求细节。把两者（含子 logger）压到 WARNING，
+    即使根日志开到 DEBUG 也不会输出。本方需要的调用记录由 `duyu.llm` 输出。
+    之后如果有人在日志配置里显式调低这两个 logger，`test_http_client_logs.py` 会失败。
+    """
+    for name in _HTTP_CLIENT_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
+_silence_http_client_logs()
 
 _BAD_REQUEST_STATUSES = frozenset({400, 422})
 _IDENTIFIER = re.compile(r"[A-Za-z0-9._:/-]{1,64}")

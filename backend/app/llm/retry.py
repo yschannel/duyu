@@ -37,10 +37,11 @@ def parse_retry_after(value: str | None, now: datetime) -> float | None:
         return None
     value = value.strip()
     if value.isascii() and value.isdigit():
-        # 先按长度封顶，避免超长数字转成 inf 或触发 int 位数上限
-        if len(value) > len(str(int(MAX_RETRY_AFTER_SECONDS))):
+        # 先去掉前导零、按有效位数封顶，避免超长数字转成 inf 或触发 int 位数上限
+        significant = value.lstrip("0") or "0"
+        if len(significant) > len(str(int(MAX_RETRY_AFTER_SECONDS))):
             return MAX_RETRY_AFTER_SECONDS
-        return min(float(value), MAX_RETRY_AFTER_SECONDS)
+        return min(float(significant), MAX_RETRY_AFTER_SECONDS)
     try:
         when = parsedate_to_datetime(value)
     except (TypeError, ValueError, OverflowError):

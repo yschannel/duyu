@@ -26,3 +26,4 @@
 | 2026-11-26 | T-03 | 已测试 | 大模型网关：DeepSeek 适配器、超时、重试（429 按 Retry-After）、进程内 LRU 缓存、token 计量、日志不含原文；pytest 100 条、ruff、check-docs 通过；真实调用冒烟待本人带密钥运行 |
 | 2026-11-26 | T-03 | 已测试 | Codex 第一轮审查后：上游 model、usage 严格校验（不合法不进日志、计量、缓存）；Retry-After asctime 按 UTC；最终 RATE_LIMITED 带 retry_after；repr 隐藏原文；采样参数数值归一；pytest 132 条通过 |
 | 2026-11-26 | T-03 | 已测试 | Codex 第二轮审查后：日志改为只记本方掌握的值（不记上游返回的任何字符串）；采样参数构造时校验并归一；Retry-After 封顶一天；pytest 173 条通过 |
+| 2026-11-26 | T-03 | 已测试 | Codex 第三轮审查后：httpx/httpcore 日志压到 WARNING（防上游 reason phrase 泄露），Retry-After 按有效位数封顶；pytest 180 条通过 |
