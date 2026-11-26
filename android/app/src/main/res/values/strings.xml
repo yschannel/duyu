@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">渡语</string>
+    <string name="placeholder_title">渡语 Ferry</string>
+    <string name="placeholder_body">读懂外文教材，让翻译随掌握程度逐步退场。\n课程功能即将上线。</string>
+</resources>
