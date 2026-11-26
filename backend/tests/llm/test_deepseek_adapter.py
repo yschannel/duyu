@@ -96,10 +96,24 @@ def test_json_output_sets_response_format_and_omits_unset_params() -> None:
         ({"Retry-After": "7"}, 7.0),
         ({"Retry-After": "Thu, 26 Nov 2026 08:00:12 GMT"}, 12.0),
         ({"Retry-After": "Thu, 26 Nov 2026 07:59:00 GMT"}, 0.0),
+        ({"Retry-After": "Thu Nov 26 08:00:12 2026"}, 12.0),
+        ({"Retry-After": "Sun Nov  6 08:49:37 1994"}, 0.0),
+        ({"Retry-After": "0"}, 0.0),
         ({"Retry-After": "soon"}, None),
+        ({"Retry-After": "-3"}, None),
         ({}, None),
     ],
-    ids=["秒数", "HTTP 日期", "已过去的日期", "无法解析", "没有该头"],
+    ids=[
+        "秒数",
+        "HTTP 日期",
+        "已过去的日期",
+        "asctime 无时区",
+        "asctime 已过去",
+        "零秒",
+        "无法解析",
+        "负数",
+        "没有该头",
+    ],
 )
 def test_429_raises_rate_limited_with_parsed_retry_after(
     header: dict[str, str], expected: float | None

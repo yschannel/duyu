@@ -93,6 +93,7 @@ class LlmGateway:
     async def _call_with_retry(self, request: LlmRequest) -> tuple[Completion, int]:
         max_attempts = self.retry.max_attempts
         for attempt in range(1, max_attempts + 1):
+            retry_after: float | None = None
             try:
                 async with asyncio.timeout(self.timeout_seconds):
                     return await self._provider.complete(request), attempt
@@ -104,13 +105,16 @@ class LlmGateway:
                 delay = self.retry.backoff(attempt)
             except RateLimitedError as exc:
                 reason, code = "HTTP 429", LlmErrorCode.RATE_LIMITED
-                delay = exc.retry_after
-                if delay is None:
-                    delay = self.retry.backoff(attempt)
-                elif delay > self.retry.max_delay:
-                    raise LlmError(code, f"上游要求等待 {delay:.0f} 秒，超过上限") from None
+                retry_after = exc.retry_after
+                delay = self.retry.backoff(attempt) if retry_after is None else retry_after
+                if delay > self.retry.max_delay:
+                    raise LlmError(
+                        code, f"上游要求等待 {delay:.0f} 秒，超过上限", retry_after=retry_after
+                    ) from None
             if attempt == max_attempts:
-                raise LlmError(code, f"尝试 {attempt} 次后仍失败（{reason}）")
+                raise LlmError(
+                    code, f"尝试 {attempt} 次后仍失败（{reason}）", retry_after=retry_after
+                )
             logger.info(
                 "llm_retry provider=%s attempt=%d reason=%s delay_s=%.1f",
                 self._provider.name,

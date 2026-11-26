@@ -89,6 +89,31 @@ def test_key_does_not_depend_on_unicode_escaping() -> None:
 
 
 @pytest.mark.parametrize(
+    ("left", "right"),
+    [
+        (SamplingParams(temperature=0), SamplingParams(temperature=0.0)),
+        (SamplingParams(temperature=-0.0), SamplingParams(temperature=0.0)),
+        (SamplingParams(temperature=1), SamplingParams(temperature=1.0)),
+        (SamplingParams(top_p=1), SamplingParams(top_p=1.0)),
+        (SamplingParams(), SamplingParams(top_p=None, max_tokens=None, stop=())),
+    ],
+    ids=["0 与 0.0", "-0.0 与 0.0", "1 与 1.0", "top_p 1 与 1.0", "默认值与显式缺省"],
+)
+def test_equal_params_give_same_key(left: SamplingParams, right: SamplingParams) -> None:
+    assert compute_cache_key("deepseek", replace(BASE, params=left)) == compute_cache_key(
+        "deepseek", replace(BASE, params=right)
+    )
+
+
+def test_stop_order_is_significant() -> None:
+    # stop 原样发给上游，顺序不同就当作不同输入
+    a = replace(BASE, params=SamplingParams(stop=("a", "b")))
+    b = replace(BASE, params=SamplingParams(stop=("b", "a")))
+
+    assert compute_cache_key("deepseek", a) != compute_cache_key("deepseek", b)
+
+
+@pytest.mark.parametrize(
     "kwargs",
     [{"model_id": ""}, {"messages": ()}],
     ids=["空 model_id", "空 messages"],

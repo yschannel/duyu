@@ -38,6 +38,67 @@ def test_rate_limited_without_retry_after_uses_exponential_backoff() -> None:
     assert sleep.delays == [1.0, 2.0]
 
 
+def test_retry_after_zero_retries_without_waiting() -> None:
+    provider = FakeProvider([RateLimitedError(retry_after=0.0), make_completion()])
+    sleep = SleepRecorder()
+
+    asyncio.run(make_gateway(provider, sleep=sleep).complete(make_request()))
+
+    assert provider.calls == 2
+    assert sleep.delays == [0.0]
+
+
+def test_mixed_429_and_transient_errors_share_one_cap() -> None:
+    provider = FakeProvider(
+        [RateLimitedError(retry_after=5.0), TransientError("503"), RateLimitedError(None)]
+    )
+    sleep = SleepRecorder()
+
+    with pytest.raises(LlmError) as excinfo:
+        asyncio.run(make_gateway(provider, sleep=sleep, max_attempts=3).complete(make_request()))
+
+    assert excinfo.value.code is LlmErrorCode.RATE_LIMITED  # 以最后一次的错误为准
+    assert provider.calls == 3
+    assert sleep.delays == [5.0, 2.0]
+
+
+@pytest.mark.parametrize(
+    ("script", "expected"),
+    [
+        ([RateLimitedError(retry_after=120.0)], 120.0),
+        ([RateLimitedError(retry_after=3.0)] * 2, 3.0),
+        ([RateLimitedError(retry_after=None)] * 2, None),
+    ],
+    ids=["超过上限", "次数用尽", "上游没给"],
+)
+def test_final_rate_limited_error_carries_retry_after(
+    script: list[RateLimitedError], expected: float | None
+) -> None:
+    provider = FakeProvider(script)
+
+    with pytest.raises(LlmError) as excinfo:
+        asyncio.run(make_gateway(provider, max_attempts=2).complete(make_request()))
+
+    assert excinfo.value.code is LlmErrorCode.RATE_LIMITED
+    assert excinfo.value.retry_after == expected
+
+
+def test_external_cancellation_propagates_without_retry() -> None:
+    provider = FakeProvider([HANG, make_completion()])
+    gateway = make_gateway(provider, timeout_seconds=10.0)
+
+    async def run() -> None:
+        task = asyncio.create_task(gateway.complete(make_request()))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        await task
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(run())
+
+    assert provider.calls == 1
+
+
 def test_rate_limited_longer_than_max_delay_fails_without_waiting() -> None:
     provider = FakeProvider([RateLimitedError(retry_after=120.0), make_completion()])
     sleep = SleepRecorder()

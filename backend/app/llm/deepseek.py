@@ -4,6 +4,7 @@
 错误消息里不放响应体：上游的错误信息可能回显请求内容。
 """
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -16,6 +17,7 @@ from app.llm.retry import parse_retry_after
 from app.llm.types import Completion, LlmRequest, Usage
 
 _BAD_REQUEST_STATUSES = frozenset({400, 422})
+_IDENTIFIER = re.compile(r"[A-Za-z0-9._:/-]{1,64}")
 
 
 def _utc_now() -> datetime:
@@ -91,10 +93,11 @@ def build_payload(request: LlmRequest) -> dict[str, Any]:
 
 
 def parse_completion(response: httpx.Response) -> Completion:
+    """解析并校验上游响应。model、finish_reason、usage 会进日志、计量和缓存，必须严格校验。"""
     try:
         body = response.json()
         choice = body["choices"][0]
-        finish_reason = str(choice.get("finish_reason") or "")
+        finish_reason = _identifier(choice.get("finish_reason") or "", allow_empty=True)
         if finish_reason == "content_filter":
             raise LlmError(LlmErrorCode.CONTENT_BLOCKED, "上游内容审核拦截")
         text = choice["message"]["content"]
@@ -104,11 +107,29 @@ def parse_completion(response: httpx.Response) -> Completion:
         return Completion(
             text=text,
             finish_reason=finish_reason,
-            model_id=str(body["model"]),
+            model_id=_identifier(body["model"], allow_empty=False),
             usage=Usage(
-                input_tokens=int(usage["prompt_tokens"]),
-                output_tokens=int(usage["completion_tokens"]),
+                input_tokens=_token_count(usage["prompt_tokens"]),
+                output_tokens=_token_count(usage["completion_tokens"]),
             ),
         )
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise LlmError(LlmErrorCode.UPSTREAM_UNAVAILABLE, "上游响应格式无法解析") from None
+
+
+def _identifier(value: object, *, allow_empty: bool) -> str:
+    """模型 ID、结束原因这类短标识：只接受字母数字和 . _ : / -，最长 64 字符。"""
+    if not isinstance(value, str):
+        raise TypeError("标识不是字符串")
+    if value == "" and allow_empty:
+        return value
+    if not _IDENTIFIER.fullmatch(value):
+        raise ValueError("标识格式不合法")
+    return value
+
+
+def _token_count(value: object) -> int:
+    # bool 是 int 的子类，要单独排除；小数、字符串、负数一律拒绝
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("token 数不合法")
+    return value

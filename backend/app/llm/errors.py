@@ -17,10 +17,16 @@ class LlmErrorCode(StrEnum):
 
 
 class LlmError(Exception):
-    def __init__(self, code: LlmErrorCode, message: str) -> None:
+    """`retry_after` 只在 RATE_LIMITED 时可能有值：上游最后一次给出的等待秒数，
+    供接口层（T-06）回给客户端 `Retry-After`。"""
+
+    def __init__(
+        self, code: LlmErrorCode, message: str, *, retry_after: float | None = None
+    ) -> None:
         super().__init__(f"{code}: {message}")
         self.code = code
         self.message = message
+        self.retry_after = retry_after
 
 
 class RateLimitedError(Exception):

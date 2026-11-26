@@ -1,7 +1,7 @@
 """重试策略与 Retry-After 解析。"""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 
@@ -26,14 +26,19 @@ class RetryPolicy:
 
 
 def parse_retry_after(value: str | None, now: datetime) -> float | None:
-    """解析 Retry-After：秒数或 HTTP 日期。无法解析时返回 None。"""
+    """解析 Retry-After：秒数或 HTTP 日期。无法解析时返回 None。
+
+    HTTP 日期按 RFC 9110 一律是 GMT；asctime 格式解析出来不带时区，按 UTC 处理。
+    """
     if value is None:
         return None
     value = value.strip()
-    if value.isdigit():
+    if value.isascii() and value.isdigit():
         return float(value)
     try:
         when = parsedate_to_datetime(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
     return max((when - now).total_seconds(), 0.0)

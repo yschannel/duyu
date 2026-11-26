@@ -4,16 +4,22 @@
 才参与缓存键，网关只认渲染后的 messages 和采样参数。
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 Role = Literal["system", "user", "assistant"]
 
 
+def _canonical_number(value: float | None) -> float | None:
+    """0、0.0、-0.0 是同一个采样参数，统一成同一种表示再进缓存键。"""
+    return None if value is None else float(value) + 0.0
+
+
 @dataclass(frozen=True, slots=True)
 class Message:
     role: Role
-    content: str
+    # 原文和模型输出不进 repr，防止被意外打进日志或异常信息
+    content: str = field(repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,8 +35,8 @@ class SamplingParams:
     def key_fields(self) -> dict[str, object]:
         """参与缓存键的全部字段（含未设置的），字段名固定。"""
         return {
-            "temperature": self.temperature,
-            "top_p": self.top_p,
+            "temperature": _canonical_number(self.temperature),
+            "top_p": _canonical_number(self.top_p),
             "max_tokens": self.max_tokens,
             "response_format": "json_object" if self.json_output else "text",
             "stop": list(self.stop),
@@ -69,7 +75,7 @@ ZERO_USAGE = Usage(input_tokens=0, output_tokens=0)
 class Completion:
     """供应商适配器的一次成功产出。"""
 
-    text: str
+    text: str = field(repr=False)
     finish_reason: str
     model_id: str
     usage: Usage
@@ -83,7 +89,7 @@ class LlmResult:
     `cached=True` 时 `usage` 是当初那次上游调用的用量，本次没有消耗 token。
     """
 
-    text: str
+    text: str = field(repr=False)
     finish_reason: str
     provider: str
     model_id: str
