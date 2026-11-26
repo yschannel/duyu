@@ -1,7 +1,8 @@
 # 在 detekt 默认规则之上的覆盖（buildUponDefaultConfig = true）。
 # 体量上限来自根目录 AGENTS.md 第 6 节：单个函数不超过 60 行，单个文件不超过 400 行。
-# detekt 1.23 没有按“整个文件物理行数”计数的内置规则（LargeClass 只数类体），
-# 文件 400 行上限由 build.gradle.kts 里的 detektFileLength 任务检查，它挂在 detekt 任务上一起跑。
+# detekt 1.23 没有按“整个文件物理行数”计数的内置规则（LargeClass 只数类体；LongMethod 数的是去掉空行和注释的代码行），
+# 文件 400 行上限（物理行，含空行和注释）由 build.gradle.kts 里的 detektFileLength / rootFileLength 检查，挂在 detekt 上一起跑；
+# 范围：各模块 src/ 下全部 .kt/.kts、模块的 build.gradle.kts、根目录的 settings/build.gradle.kts。
 complexity:
   # detekt 1.23 在“行数 >= threshold”时报告，所以“不超过 60 行”要写成 61（边界样例验证过：60 行通过、61 行失败）
   LongMethod:

@@ -8,6 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # 构建只需要读代码
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: android
@@ -18,7 +21,8 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - name: 校验 Gradle 包装器
+      # 这一步只确认固定了 SHA-256；真正的校验由 gradlew 在下载发行包时按这个值完成
+      - name: 确认包装器固定了发行包 SHA-256
         run: grep -q '^distributionSha256Sum=' gradle/wrapper/gradle-wrapper.properties
       - name: ktlint、detekt、单元测试、assembleDebug
         run: ./gradlew --no-daemon ktlintCheck detekt testDebugUnitTest assembleDebug
