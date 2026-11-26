@@ -27,3 +27,4 @@
 | 2026-11-26 | T-03 | 已测试 | Codex 第一轮审查后：上游 model、usage 严格校验（不合法不进日志、计量、缓存）；Retry-After asctime 按 UTC；最终 RATE_LIMITED 带 retry_after；repr 隐藏原文；采样参数数值归一；pytest 132 条通过 |
 | 2026-11-26 | T-03 | 已测试 | Codex 第二轮审查后：日志改为只记本方掌握的值（不记上游返回的任何字符串）；采样参数构造时校验并归一；Retry-After 封顶一天；pytest 173 条通过 |
 | 2026-11-26 | T-03 | 已测试 | Codex 第三轮审查后：httpx/httpcore 日志压到 WARNING（防上游 reason phrase 泄露），Retry-After 按有效位数封顶；pytest 180 条通过 |
+| 2026-11-26 | T-03 | 已测试 | Codex 第四轮复核（20067cc）：可以合并，无阻塞；3 条后续改进转入 T-06 用例（真实 Uvicorn 日志配置下的隐私断言、logger 级别的进程级影响、stop 字节上限） |
