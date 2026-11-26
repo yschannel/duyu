@@ -71,6 +71,48 @@ def test_invalid_token_limit_is_rejected(monkeypatch: pytest.MonkeyPatch) -> Non
         Settings()
 
 
+def test_llm_defaults() -> None:
+    settings = Settings()
+
+    assert settings.deepseek_base_url == "https://api.deepseek.com"
+    assert settings.llm_timeout_seconds == 60.0
+    assert settings.llm_max_retries == 2
+    assert settings.llm_cache_max_entries == 2048
+
+
+def test_llm_values_are_read_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEEPSEEK_BASE_URL", "https://proxy.example.test")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "12.5")
+    monkeypatch.setenv("LLM_MAX_RETRIES", "0")
+    monkeypatch.setenv("LLM_CACHE_MAX_ENTRIES", "10")
+
+    settings = Settings()
+
+    assert settings.deepseek_base_url == "https://proxy.example.test"
+    assert settings.llm_timeout_seconds == 12.5
+    assert settings.llm_max_retries == 0
+    assert settings.llm_cache_max_entries == 10
+
+
+@pytest.mark.parametrize(
+    ("name", "raw"),
+    [
+        ("LLM_TIMEOUT_SECONDS", "0"),
+        ("LLM_TIMEOUT_SECONDS", "601"),
+        ("LLM_MAX_RETRIES", "-1"),
+        ("LLM_MAX_RETRIES", "6"),
+        ("LLM_CACHE_MAX_ENTRIES", "0"),
+    ],
+)
+def test_llm_values_out_of_range_are_rejected(
+    monkeypatch: pytest.MonkeyPatch, name: str, raw: str
+) -> None:
+    monkeypatch.setenv(name, raw)
+
+    with pytest.raises(ValueError):
+        Settings()
+
+
 @pytest.mark.parametrize("raw", ["", "   "])
 def test_blank_git_sha_falls_back_to_dev(monkeypatch: pytest.MonkeyPatch, raw: str) -> None:
     monkeypatch.setenv("DUYU_GIT_SHA", raw)

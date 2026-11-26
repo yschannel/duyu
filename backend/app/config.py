@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     )
     weekly_token_limit: int = Field(default=400_000, ge=0, alias="WEEKLY_TOKEN_LIMIT")
     git_sha: str = Field(default="dev", alias="DUYU_GIT_SHA")
+    deepseek_base_url: str = Field(default="https://api.deepseek.com", alias="DEEPSEEK_BASE_URL")
+    # 单次尝试的超时（秒）；重试次数不含第一次，总尝试次数 = 1 + LLM_MAX_RETRIES
+    llm_timeout_seconds: float = Field(default=60.0, gt=0, le=600, alias="LLM_TIMEOUT_SECONDS")
+    llm_max_retries: int = Field(default=2, ge=0, le=5, alias="LLM_MAX_RETRIES")
+    llm_cache_max_entries: int = Field(default=2048, ge=1, alias="LLM_CACHE_MAX_ENTRIES")
 
     @field_validator("beta_tokens", mode="before")
     @classmethod
