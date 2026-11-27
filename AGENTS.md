@@ -40,8 +40,10 @@ cd android && ./gradlew verifyRoborazziDebug        # 截图测试
 cd backend && uv run ruff check . && uv run pytest
 cd backend && docker compose up                     # 本地起服务
 
-# Eval
-uv run scripts/run-eval.py --suite terms --baseline eval/baselines/latest.json
+# Eval（参数、基线格式、退出码见 eval/README.md）
+uv run --no-project --python 3.12 python -m unittest discover -s eval/tests -v   # 评测脚本自身的测试
+uv run scripts/run-eval.py --suite terms --model <模型> --baseline eval/baselines/latest.json --report eval/reports/terms.md
+# ↑ --model 必填，T-09 前只有 fake；默认基准集 eval/benchmark/terms.jsonl 在 T-08 标注后才有数据
 ```
 
 ## 4. 每个任务的工作方式（必须遵守）
