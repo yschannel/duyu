@@ -43,49 +43,77 @@ JSONL：每行一个 JSON 对象，代表一条"带上下文的术语"。UTF-8 �
 
 ## 基线格式：`baselines/*.json`
 
+逐条格式（推荐，由 `--write-baseline` 生成）：
+
 ```json
-{"suite": "terms", "accuracy_pct": 81.5, "model": "deepseek-chat", "prompt_version": "translate.v1"}
+{"suite": "terms", "accuracy_pct": 80.0,
+ "passed_ids": ["os-0001", "os-0002"], "failed_ids": ["la-0001"],
+ "model": "deepseek-chat", "prompt_version": "translate.v1"}
 ```
 
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | `suite` | 是 | 必须和 `--suite` 一致 |
-| `accuracy_pct` | 是 | 正确率，用百分数表示（0–100），例如 81.5 表示 81.5% |
-| 其他 | 否 | 例如 `model`、`prompt_version`、日期，用来追溯这份基线从哪里来，脚本不读这些字段 |
+| `accuracy_pct` | 是 | 正确率，百分数（0–100），例如 81.5 表示 81.5% |
+| `passed_ids` / `failed_ids` | 要么都给，要么都不给 | 基线里答对 / 答错的条目 id；元素是非空字符串，列表内不重复，两个列表不能有交集 |
+| 其他 | 否 | 例如 `model`、`prompt_version`、`benchmark`、`created_at`，用来追溯这份基线从哪里来，脚本不读这些字段 |
+
+两个列表要同时记录：如果只记 `failed_ids`，基准集里新加的条目会被当成"基线通过"，一答错就被误报为新增失败。
+
+旧格式（只有 `accuracy_pct`，没有两个列表）仍能读：报告照常显示与基线的差值，并注明"基线没有逐条结果，无法列出新增失败项"。
+
+与逐条基线比较时，报告分三节：
+
+| 小节 | 含义 | 展示的列 |
+|---|---|---|
+| 新增失败 | 本次答错、基线答对 | id、课程、术语、模型输出 |
+| 已修复 | 本次答对、基线答错 | id、课程、术语 |
+| 基线中没有记录的条目 | 基线的两个列表里都没有这个 id（多半是新加的条目） | id、课程、术语 |
+
+**新增失败项不影响退出码**。提示词或模型改动的 PR 要逐条复核新增失败项，写明接受或拒绝这次回退的理由（AGENTS.md 第 6 节"测试"）。
 
 ## 运行
 
 ```bash
-# 对假模型跑样例数据（tests/fixtures 中的样例，不是真基准集）
+# 对假模型跑样例数据（tests/fixtures 中的合成样例，不是真基准集）
 uv run scripts/run-eval.py --suite terms --model fake \
   --benchmark eval/tests/fixtures/terms.sample.jsonl \
   --predictions eval/tests/fixtures/fake-predictions.sample.jsonl \
+  --baseline eval/tests/fixtures/baseline.sample.json --report eval/reports/terms.md
+
+# 真基准集（T-08 标注完成后）：默认读 eval/benchmark/terms.jsonl
+uv run scripts/run-eval.py --suite terms --model <模型> \
   --baseline eval/baselines/latest.json --report eval/reports/terms.md
 
-# 跑脚本自身的测试
+# 把本次结果存成新的基线
+uv run scripts/run-eval.py --suite terms --model <模型> --write-baseline eval/baselines/latest.json
+
+# 跑脚本自身的测试（CI 的 eval 工作流也跑这一条）
 uv run --no-project --python 3.12 python -m unittest discover -s eval/tests -v
 ```
 
 | 参数 | 说明 |
 |---|---|
 | `--suite` | 基准子集，目前只有 `terms` |
-| `--model` | 模型。目前只有 `fake`：从 `--predictions` 文件读取答案，每行 `{"id": ..., "output": ...}` |
+| `--model` | 模型，必填。目前只有 `fake`：从 `--predictions` 文件读取答案，每行 `{"id": ..., "output": ...}`；缺失的 id 视为空输出（判错） |
 | `--benchmark` | 基准集路径，默认 `eval/benchmark/<suite>.jsonl` |
 | `--baseline` | 基线文件。不给时只出报告，不做比较 |
 | `--report` | 报告输出路径。不给时报告打印到标准输出 |
-| `--threshold` | 允许的最大下降幅度（百分点），默认 1.0 |
+| `--write-baseline` | 把本次逐条结果写成新格式的基线（不含标准译法） |
 
-报告是 Markdown，内容包括正确率、答对数和总数、基线、与基线的差值、结论，以及答错条目的 id、课程、术语和模型输出。**报告不展示标准译法**，免得有人借报告读测试集答案来调提示词。
+报告是 Markdown，包括正确率、答对数和总数、基线、与基线的差值（仅供参考）、结论、上面三节逐条比较，以及全部答错条目的 id、课程、术语和模型输出。**报告和基线都不展示标准译法**，免得有人借报告读测试集答案来调提示词。
+
+实现在 `scripts/evallib/`：`terms.py`（基准集、判对、假模型）、`baseline.py`（基线读写与逐条比较）、`report.py`（85% 门槛与报告）。
 
 ### 退出码
 
 | 退出码 | 含义 |
 |---|---|
-| 0 | 通过：没有基线，或者与基线的差值 ≥ -1.0 个百分点（正好 -1.00 也算通过） |
-| 1 | 退步：差值 < -1.0 个百分点，不得合并 |
-| 2 | 用法或数据错误：文件不存在、JSON 不合法、缺字段、id 重复等 |
+| 0 | 正确率 ≥ 85%（正好 85.00% 也算通过） |
+| 1 | 正确率 < 85%，不得合并 |
+| 2 | 用法或数据错误：文件不存在、JSON 不合法、缺字段、id 重复、基线格式不对、suite 不一致、未知参数等。出错时不写报告 |
 
-正确率和差值都先四舍五入到两位小数再比较，避免出现 `80.0 - 81.0 = -1.0000000000000009` 这类浮点误差。
+门槛用整数比较 `答对数 × 100 ≥ 85 × 总数`，不受浮点误差影响。与基线的差值和新增失败项都**不影响**退出码。旧版的 `--threshold`（"比基线下降超过 1 个百分点"）已删除。
 
 ## 纪律（AGENTS.md 第 7 节）
 

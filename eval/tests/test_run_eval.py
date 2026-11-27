@@ -65,6 +65,10 @@ def run_eval(
         return proc, text
 
 
+def base(name: str) -> list[str]:
+    return ["--baseline", str(FIXTURES / name)]
+
+
 def section(report: str, heading: str) -> str:
     """取出以 heading 开头的二级标题下的正文（到下一个二级标题为止）。"""
     start = report.find(heading)
@@ -116,16 +120,16 @@ class ExitCodeTest(unittest.TestCase):
     def test_usage_and_data_errors_exit_2(self) -> None:
         cases = [
             # (说明, 额外参数, stderr 里应出现的内容)
-            ("基线文件不存在", ["--baseline", str(FIXTURES / "nope.json")], "nope.json"),
+            ("基线文件不存在", base("nope.json"), "nope.json"),
             ("基准集坏行", ["--benchmark", str(FIXTURES / "terms.bad.jsonl")], "bad-0001"),
-            ("基线不是合法 JSON", ["--baseline", str(FIXTURES / "baseline.bad-json.json")], "bad-json"),
-            ("基线两个列表有交集", ["--baseline", str(FIXTURES / "baseline.bad-overlap.json")], "os-0001"),
-            ("failed_ids 不是列表", ["--baseline", str(FIXTURES / "baseline.bad-type.json")], "failed_ids"),
-            ("只给了一个列表", ["--baseline", str(FIXTURES / "baseline.bad-one-list.json")], "passed_ids"),
-            ("列表里 id 重复", ["--baseline", str(FIXTURES / "baseline.bad-duplicate.json")], "os-0001"),
-            ("基线 suite 不一致", ["--baseline", str(FIXTURES / "baseline.bad-suite.json")], "suite"),
+            ("基线不是合法 JSON", base("baseline.bad-json.json"), "bad-json"),
+            ("基线两个列表有交集", base("baseline.bad-overlap.json"), "os-0001"),
+            ("failed_ids 不是列表", base("baseline.bad-type.json"), "failed_ids"),
+            ("只给了一个列表", base("baseline.bad-one-list.json"), "passed_ids"),
+            ("列表里 id 重复", base("baseline.bad-duplicate.json"), "os-0001"),
+            ("基线 suite 不一致", base("baseline.bad-suite.json"), "suite"),
             ("--threshold 已删除", ["--threshold", "1.0"], "--threshold"),
-        ]  # fmt: skip
+        ]
         for name, extra, want_err in cases:
             with self.subTest(name):
                 proc, report = run_eval(*extra)
