@@ -7,6 +7,7 @@ import app.ferry.core.model.SuspectKind
 import app.ferry.core.model.TermUsage
 import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
 import org.junit.Test
 
 /** 五个 JSON 列：编码后再解码得到原值；存储格式固定，改字段名会让已存数据读不出来。 */
@@ -59,6 +60,33 @@ class JsonColumnsTest {
     fun bindingChangesRoundTrip() {
         val changes = Fixtures.correction.changes + BindingChange("s", 0, 2, "a", "b", 0f, 1f)
         assertEquals(changes, JsonColumns.decodeChanges(JsonColumns.encodeChanges(changes)))
+    }
+
+    /** BindingChange 的前后置信度就是绑定的置信度（0..1）：写入、读回都拒绝越界和非有限值。 */
+    @Test
+    fun bindingChangeConfidenceMustBeWithinZeroAndOne() {
+        val bad = listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -0.5f, 1.5f)
+        for (c in bad) {
+            for (change in listOf(
+                BindingChange("s", 0, 2, "a", "b", c, 1f),
+                BindingChange("s", 0, 2, "a", "b", 0f, c)
+            )) {
+                try {
+                    JsonColumns.encodeChanges(listOf(change))
+                    fail("encode $c: expected IllegalArgumentException")
+                } catch (expected: IllegalArgumentException) {
+                    // 预期：拒绝写入
+                }
+            }
+        }
+        val stored = """[{"segmentId":"s","start":0,"end":2,"beforeSenseId":"a","afterSenseId":"b",""" +
+            """"beforeConfidence":1.5,"afterConfidence":1.0}]"""
+        try {
+            JsonColumns.decodeChanges(stored)
+            fail("decode: expected IllegalArgumentException")
+        } catch (expected: IllegalArgumentException) {
+            // 预期：拒绝读入越界值
+        }
     }
 
     @Test

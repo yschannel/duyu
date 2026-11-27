@@ -1,5 +1,6 @@
 package app.ferry.core.database.mapping
 
+import app.ferry.core.database.entity.requireConfidence
 import app.ferry.core.model.BindingChange
 import app.ferry.core.model.SuspectFlag
 import app.ferry.core.model.SuspectKind
@@ -114,4 +115,10 @@ private data class BindingChangeJson(
     val afterSenseId: String,
     val beforeConfidence: Float,
     val afterConfidence: Float
-)
+) {
+    // 撤销时按它还原绑定的置信度：与 TermBindingEntity 同一约束，写入和读回都检查
+    init {
+        requireConfidence(beforeConfidence, "beforeConfidence")
+        requireConfidence(afterConfidence, "afterConfidence")
+    }
+}

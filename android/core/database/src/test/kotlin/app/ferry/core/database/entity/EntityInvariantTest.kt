@@ -65,4 +65,25 @@ class EntityInvariantTest {
         assertEquals(2.5f, mastery(2.5f, 0.3f).stability)
         assertEquals(null, mastery(null, null).difficulty)
     }
+
+    private val nonFinite = listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
+
+    private fun binding(confidence: Float) = TermBindingEntity("s", "t", "k", 0, 1, confidence)
+
+    private fun translation(confidence: Float) =
+        TranslationEntity("s", "f", "x", "[]", "[]", confidence, "m", "p", isOffline = false, createdAt = 0)
+
+    /** data-model.md 第 2 节：TermBinding.confidence 取值 0..1。+∞ 会被当成高置信度，漏标 LOW_CONFIDENCE_TERM。 */
+    @Test
+    fun bindingConfidenceMustBeWithinZeroAndOne() {
+        for (c in nonFinite + listOf(-0.01f, 1.01f, -1f, 2f)) assertRejected("binding $c") { binding(c) }
+        for (c in listOf(0f, 0.6f, 0.875f, 1f)) assertEquals(c, binding(c).confidence)
+    }
+
+    /** 契约没写 Translation.confidence 的范围，这里只要求有限值。 */
+    @Test
+    fun translationConfidenceMustBeFinite() {
+        for (c in nonFinite) assertRejected("translation $c") { translation(c) }
+        for (c in listOf(0f, 0.91f, 1f)) assertEquals(c, translation(c).confidence)
+    }
 }

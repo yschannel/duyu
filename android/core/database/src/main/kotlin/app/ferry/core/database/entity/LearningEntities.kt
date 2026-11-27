@@ -29,7 +29,11 @@ data class TranslationEntity(
     val promptVersion: String,
     val isOffline: Boolean,
     val createdAt: Long
-)
+) {
+    init {
+        requireFinite(confidence, "translation confidence")
+    }
+}
 
 // termId、fromSenseId、toSenseId 不加外键：契约只规定随课程级联（data-model.md 第 6 节）
 @Entity(

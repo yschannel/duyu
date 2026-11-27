@@ -92,4 +92,8 @@ data class TermBindingEntity(
     @ColumnInfo(name = "startIndex") val start: Int,
     @ColumnInfo(name = "endIndex") val end: Int,
     val confidence: Float
-)
+) {
+    init {
+        requireConfidence(confidence, "binding confidence")
+    }
+}

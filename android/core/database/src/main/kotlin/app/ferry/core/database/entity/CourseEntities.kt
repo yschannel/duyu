@@ -78,15 +78,6 @@ data class SegmentEntity(
     }
 }
 
-/**
- * 可空 REAL 列的不变式（构造即检查，经映射或直接交给 DAO 都一样）：SQLite 把 NaN 存成 NULL，
- * 可空列会悄悄变成"部分为空"或丢值；无穷大也不是合法的坐标或参数。
- * NOT NULL 的 REAL 列不需要：NaN 在那里会被 NOT NULL 约束当下拒绝。
- */
-internal fun requireFiniteOrNull(values: List<Float?>, field: String) {
-    require(values.all { it == null || it.isFinite() }) { "$field must be finite" }
-}
-
 @Entity(
     tableName = "reading_day",
     primaryKeys = ["courseId", "localDate"],
