@@ -73,7 +73,11 @@ data class MasteryEntity(
     val stability: Float?,
     val difficulty: Float?,
     val lastReviewAt: Long?
-)
+) {
+    init {
+        requireFiniteOrNull(listOf(stability, difficulty), "mastery parameters")
+    }
+}
 
 @Entity(
     tableName = "provenance",

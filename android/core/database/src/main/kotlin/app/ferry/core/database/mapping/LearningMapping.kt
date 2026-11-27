@@ -66,8 +66,8 @@ fun CorrectionEntity.toModel() = Correction(
 fun Mastery.toEntity() = MasteryEntity(
     termId,
     state.name,
-    stability.requireFinite("stability"),
-    difficulty.requireFinite("difficulty"),
+    stability,
+    difficulty,
     lastReviewAt
 )
 

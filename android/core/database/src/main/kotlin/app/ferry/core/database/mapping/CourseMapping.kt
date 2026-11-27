@@ -65,21 +65,13 @@ fun Segment.toEntity() = SegmentEntity(
     role = role.name,
     text = text,
     page = page,
-    bboxLeft = bbox?.left.requireFinite("bbox.left"),
-    bboxTop = bbox?.top.requireFinite("bbox.top"),
-    bboxRight = bbox?.right.requireFinite("bbox.right"),
-    bboxBottom = bbox?.bottom.requireFinite("bbox.bottom"),
+    // 坐标必须是有限值、四列全有或全无：由 SegmentEntity 的 init 检查
+    bboxLeft = bbox?.left,
+    bboxTop = bbox?.top,
+    bboxRight = bbox?.right,
+    bboxBottom = bbox?.bottom,
     termsExtractedAt = termsExtractedAt
 )
-
-/**
- * 可空 REAL 列的写入守卫：SQLite 把 NaN 存成 NULL，可空列会悄悄变成"部分为空"、读回时报错；
- * 无穷大也不是合法的坐标或参数。NOT NULL 列不需要：NaN 在那里会被 NOT NULL 约束当下拒绝。
- */
-internal fun Float?.requireFinite(field: String): Float? {
-    require(this == null || isFinite()) { "$field must be finite" }
-    return this
-}
 
 fun SegmentEntity.toModel() = Segment(
     id = id,
@@ -95,7 +87,7 @@ fun SegmentEntity.toModel() = Segment(
 
 private fun SegmentEntity.bbox(): BBox? {
     if (listOf(bboxLeft, bboxTop, bboxRight, bboxBottom).all { it == null }) return null
-    // 只有部分列有值说明数据已损坏，直接报错，不猜一个框
+    // SegmentEntity 的 init 已保证四列全有或全无；这里只是取出非空值
     val partial = { "segment $id has a partial bbox" }
     return BBox(
         checkNotNull(bboxLeft, partial),
