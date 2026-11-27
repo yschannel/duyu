@@ -19,3 +19,4 @@
 | 2026-11-27 | 契约 | 已实现 | T-05a 计划阶段发现：`TermBinding.senseId` 用 RESTRICT 时删除课程随建表顺序失败（SQLite 复现），改为 NO ACTION + 延迟检查（D12）；`lemmaKey` 空白按 `Char.isWhitespace()`（D11）；待本人审阅合并后开工 T-05a |
 | 2026-11-27 | T-07 | 已测试 | 评测脚本：退出码改为正确率绝对门槛（≥ 85% 为 0，< 85% 为 1，数据错误为 2），删除 `--threshold`；基线逐条记录 passed_ids/failed_ids，报告列出新增失败、已修复和基线里没有记录的条目（不含标准译法，不影响退出码）；`--write-baseline`；实现拆到 `scripts/evallib/`；新增 eval CI；unittest 16 条通过 |
 | 2026-11-27 | T-07 | 已测试 | Codex 两轮审查后：输出文件按本人选定的方案 A 改为一条命令只写一个文件（`--report` 与 `--write-baseline` 互斥），不能覆盖输入（基线可原地更新，路径比较含 Windows 末尾点或空格），先编码后原子写入；不是 UTF-8、数字超长、逐条基线正确率与列表不符（分数精确比较，容差 0.01）或为空返回 2；正确率显示向下截断；ACL 继承作为已知限制写进 README（本人决定不修）；删去被 T-07 取代的 A-04 旧行；unittest 23 条通过；Codex 第三轮（a537df0）：可以合并，无阻塞；5 条后续改进转入 T-09 用例（stdout 读端提前关闭时的退出码与"已写入"提示、符号链接加 .. 与硬链接的路径比较、清理失败时保留原错误、1 万条 CLI 边界、真实适配器不把 accepted 放进请求和日志） |
+| 2026-11-28 | 契约 | 已实现 | 本人决定：`Translation.confidence` 取值 0..1（ADR-0003 D13）；待本人审阅合并，合并后 `TranslationEntity` 改用 0..1 检查 |

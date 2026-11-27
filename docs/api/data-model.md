@@ -112,7 +112,7 @@ data class Translation(
     val text: String,
     val termUsage: List<TermUsage>,
     val flags: List<SuspectFlag>,
-    val confidence: Float,
+    val confidence: Float,                // 0..1，与 TermBinding.confidence 同一取值范围（ADR-0003 D13）
     val modelId: String,
     val promptVersion: String,
     val isOffline: Boolean,               // 离线降级产出
