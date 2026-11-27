@@ -1,6 +1,7 @@
 package app.ferry.core.database.mapping
 
 import app.ferry.core.database.entity.requireConfidence
+import app.ferry.core.database.entity.requireRange
 import app.ferry.core.model.BindingChange
 import app.ferry.core.model.SuspectFlag
 import app.ferry.core.model.SuspectKind
@@ -104,7 +105,12 @@ private data class SuspectFlagJson(
     val targetEnd: Int?,
     val detail: String,
     val alternatives: List<String>
-)
+) {
+    // 译文偏移：都为空或都有值（本人确认）；空区间的含义留给 T-21
+    init {
+        require((targetStart == null) == (targetEnd == null)) { "target range must be all null or all set" }
+    }
+}
 
 @Serializable
 private data class BindingChangeJson(
@@ -118,6 +124,7 @@ private data class BindingChangeJson(
 ) {
     // 撤销时按它还原绑定的置信度：与 TermBindingEntity 同一约束，写入和读回都检查
     init {
+        requireRange(start, end, "change range")
         requireConfidence(beforeConfidence, "beforeConfidence")
         requireConfidence(afterConfidence, "afterConfidence")
     }

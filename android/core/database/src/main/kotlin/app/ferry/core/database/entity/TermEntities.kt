@@ -94,6 +94,7 @@ data class TermBindingEntity(
     val confidence: Float
 ) {
     init {
+        requireRange(start, end, "binding range")
         requireConfidence(confidence, "binding confidence")
     }
 }

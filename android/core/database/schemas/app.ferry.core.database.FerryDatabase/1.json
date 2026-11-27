@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "97300095346a92d9348be4a9d21118d5",
+    "identityHash": "0e22856f44b2eb3f79443ae73203da8b",
     "entities": [
       {
         "tableName": "course_space",
@@ -658,6 +658,15 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_correction_courseId` ON `${TABLE_NAME}` (`courseId`)"
+          },
+          {
+            "name": "index_correction_seq",
+            "unique": true,
+            "columnNames": [
+              "seq"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_correction_seq` ON `${TABLE_NAME}` (`seq`)"
           }
         ],
         "foreignKeys": [
@@ -888,7 +897,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '97300095346a92d9348be4a9d21118d5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0e22856f44b2eb3f79443ae73203da8b')"
     ]
   }
 }

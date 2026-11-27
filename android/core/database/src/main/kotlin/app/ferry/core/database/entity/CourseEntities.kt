@@ -17,7 +17,11 @@ data class CourseSpaceEntity(
     @ColumnInfo(name = "syllabusKeywords") val syllabusKeywordsJson: String,
     val glossaryVersion: Long,
     val createdAt: Long
-)
+) {
+    init {
+        requireNonNegative(glossaryVersion, "glossaryVersion")
+    }
+}
 
 @Entity(
     tableName = "document",
@@ -41,7 +45,13 @@ data class DocumentEntity(
     val parserVersion: Int,
     val pageCount: Int,
     val importedAt: Long
-)
+) {
+    init {
+        // data-model.md 第 1 节：parserVersion 从 1 开始
+        require(parserVersion >= 1) { "parserVersion must start at 1" }
+        requireNonNegative(pageCount.toLong(), "pageCount")
+    }
+}
 
 @Entity(
     tableName = "segment",
@@ -72,6 +82,8 @@ data class SegmentEntity(
     val termsExtractedAt: Long?
 ) {
     init {
+        requireNonNegative(order.toLong(), "order")
+        requireNonNegative(page.toLong(), "page")
         val box = listOf(bboxLeft, bboxTop, bboxRight, bboxBottom)
         requireFiniteOrNull(box, "bbox")
         require(box.all { it == null } || box.none { it == null }) { "bbox columns must be all null or all set" }
@@ -90,4 +102,8 @@ data class SegmentEntity(
         )
     ]
 )
-data class ReadingDayEntity(val courseId: String, val localDate: String, val dwellMs: Long)
+data class ReadingDayEntity(val courseId: String, val localDate: String, val dwellMs: Long) {
+    init {
+        requireNonNegative(dwellMs, "dwellMs")
+    }
+}

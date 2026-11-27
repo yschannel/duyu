@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import app.ferry.core.database.mapping.JsonColumns
 
 @Entity(
     tableName = "translation",
@@ -46,7 +47,8 @@ data class TranslationEntity(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("courseId")]
+    // seq 本机单调递增、决定"最近一次"（data-model.md 第 1 节）：唯一，最近一次不会并列
+    indices = [Index("courseId"), Index(value = ["seq"], unique = true)]
 )
 data class CorrectionEntity(
     @PrimaryKey val id: String,
@@ -58,7 +60,12 @@ data class CorrectionEntity(
     val createdAt: Long,
     val seq: Long,
     val undone: Boolean
-)
+) {
+    init {
+        // CorrectionDao 直接收原始 JSON：构造时先解码一遍（含置信度、区间检查），坏数据写不进去
+        JsonColumns.decodeChanges(changesJson)
+    }
+}
 
 @Entity(
     tableName = "mastery",

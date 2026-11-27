@@ -181,4 +181,14 @@ class ForeignKeyTest : DbTest() {
         assertConstraintFails { db.termDao().insertSenses(listOf(sameSense.toEntity(f.term.id))) }
         assertConstraintFails { db.documentDao().insert(f.document.copy(id = "d-2", title = "x").toEntity()) }
     }
+
+    /** seq 本机单调递增、决定"最近一次"（data-model.md 第 1 节）：唯一索引保证最近一次不会并列。 */
+    @Test
+    fun correctionSeqIsUnique() = runTest {
+        seedAll()
+        val sameSeq = f.correction.copy(id = "r-2", seq = f.correction.seq)
+        assertConstraintFails { db.correctionDao().insert(sameSeq.toEntity()) }
+        db.correctionDao().insert(sameSeq.copy(seq = f.correction.seq + 1).toEntity())
+        assertEquals(2L, count("correction"))
+    }
 }
