@@ -34,6 +34,9 @@ T-01 交接的待办第 2 条：请 Codex 做"返工风险排查"，找出现在
 - **D11 `lemmaKey` 的空白**：按 Kotlin `Char.isWhitespace()` 判断（含 U+00A0 等不换行空格），连续空白合并为一个 U+0020。PDF 抽出的文本常带不换行空格；只认 ASCII 空白时，`binary heap` 和带 U+00A0 的 `binary heap` 会成为两个 `Term`。没选正则 `\s`：它在 JVM 上只匹配 ASCII 空白。
 - **D12 被绑定引用的 `Sense`**：`TermBinding.senseId → Sense` 由 RESTRICT 改为 NO ACTION + 延迟检查。SQLite 的 RESTRICT 是动作，在改动当下检查，`DEFERRABLE` 对它无效；删除课程会同时经过 `Term → Sense` 和 `Document → Segment → TermBinding` 两条级联，先后取决于建表顺序。用 SQLite 3.40.1 复现：`document` 表先建时删除课程报 `FOREIGN KEY constraint failed`，`term` 表先建时成功；改为延迟检查后两种顺序都成功，单独删除仍被绑定引用的 `Sense` 在提交时失败。`Term.chosenSenseId` 保留 RESTRICT：删除 `Term` 时它自己的行先被删，不受影响。
 
+**T-05a 审查后的补充（2026-11-28，本人确认 D13）**
+- **D13 译文置信度的范围**：`Translation.confidence` 取值 0..1，和 `TermBinding.confidence` 一致。原契约只给了示例值，没有写范围；T-05a 的 Codex 第三轮审查发现 ±∞ 能原样存取，当时只能先要求有限值。写明范围之后，`core/database` 的 `TranslationEntity` 改用和绑定相同的 0..1 检查。
+
 具体条文见 `docs/api/data-model.md` 第 1、2、3、5、6 节和 `docs/api/backend-api.md` 第 0、2、3 节。
 
 ## 后果
