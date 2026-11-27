@@ -146,6 +146,7 @@ class ExitCodeTest(unittest.TestCase):
             ("基线数字超长", base("baseline.bad-bigint.json"), "bad-bigint"),
             ("逐条基线正确率与列表不符", base("baseline.bad-accuracy.json"), "accuracy_pct"),
             ("逐条基线两个列表都为空", base("baseline.bad-empty.json"), "为空"),
+            ("正确率比列表算出的高 0.02", base("baseline.twenty-8502.json"), "85.02"),
         ]
         for name, extra, want_err in cases:
             with self.subTest(name):
@@ -185,6 +186,12 @@ class BaselineDiffTest(unittest.TestCase):
         self.assertIn("81.50%", report)
         self.assertIn("-1.50", report)
         self.assertIn("基线没有逐条结果，无法列出新增失败项", report)
+
+    def test_accuracy_off_by_exactly_001_is_accepted(self) -> None:
+        # 17/20 = 85.00，基线写 85.01：正好差 0.01，属于两位小数取整误差，应当接受。
+        proc, report = run_eval(baseline=FIXTURES / "baseline.twenty-8501.json")
+        self.assertEqual(proc.returncode, 1, proc.stderr)  # 样例本身 80%
+        self.assertIn("85.01%", report)
 
     def test_no_baseline(self) -> None:
         proc, report = run_eval()
@@ -234,7 +241,7 @@ class WriteBaselineTest(unittest.TestCase):
     def test_round_trip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "nested" / "baseline.json"
-            proc, _ = run_eval("--write-baseline", str(out))
+            proc, _ = run_eval("--write-baseline", str(out), report_path=None)
             self.assertEqual(proc.returncode, 1, proc.stderr)  # 80% 仍然不达标
             data = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(data["suite"], "terms")
