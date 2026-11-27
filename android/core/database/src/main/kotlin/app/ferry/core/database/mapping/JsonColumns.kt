@@ -2,6 +2,7 @@ package app.ferry.core.database.mapping
 
 import app.ferry.core.database.entity.requireConfidence
 import app.ferry.core.database.entity.requireRange
+import app.ferry.core.database.entity.requireSpan
 import app.ferry.core.model.BindingChange
 import app.ferry.core.model.SuspectFlag
 import app.ferry.core.model.SuspectKind
@@ -108,7 +109,9 @@ private data class SuspectFlagJson(
 ) {
     // 译文偏移：都为空或都有值（本人确认）；空区间的含义留给 T-21
     init {
+        requireSpan(sourceStart, sourceEnd, "flag source")
         require((targetStart == null) == (targetEnd == null)) { "target range must be all null or all set" }
+        if (targetStart != null && targetEnd != null) requireSpan(targetStart, targetEnd, "flag target")
     }
 }
 

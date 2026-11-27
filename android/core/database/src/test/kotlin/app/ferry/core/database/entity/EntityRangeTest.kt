@@ -91,4 +91,38 @@ class EntityRangeTest {
             """"detail":"d","alternatives":[]}]"""
         assertRejected("decode partial target") { JsonColumns.decodeFlags(stored) }
     }
+
+    /** 疑点区间：0 ≤ start ≤ end。空区间（start == end）先允许，含义由 T-21 决定。 */
+    @Test
+    fun flagRangesMustBeOrderedAndNonNegative() {
+        fun flag(ss: Int, se: Int, ts: Int?, te: Int?) = SuspectFlag(SuspectKind.UNIT, ss, se, ts, te, "d", emptyList())
+        val bad = listOf(flag(-1, 1, null, null), flag(3, 2, null, null), flag(0, 1, -1, 0), flag(0, 1, 5, 4))
+        for (f in bad) assertRejected("flag $f") { JsonColumns.encodeFlags(listOf(f)) }
+        val ok = listOf(flag(0, 0, null, null), flag(0, 1, 2, 2), flag(2, 13, 2, 5))
+        assertEquals(ok, JsonColumns.decodeFlags(JsonColumns.encodeFlags(ok)))
+    }
+
+    /**
+     * 五个 JSON 列都能经公开 DAO 原样写入：实体构造时一律先解码一遍，坏数据写不进去，以后也就不会读不出来。
+     * 例子取自 Codex 窄复核：flagsJson 里 targetStart=2、targetEnd=null。
+     */
+    @Test
+    fun everyJsonColumnIsValidatedOnConstruction() {
+        val partialTarget = """[{"kind":"UNIT","sourceStart":0,"sourceEnd":1,"targetStart":2,"targetEnd":null,""" +
+            """"detail":"d","alternatives":[]}]"""
+        val translation = Fixtures.translation.toEntity()
+        val course = Fixtures.course.toEntity()
+        val term = Fixtures.term.toEntity()
+        val bad = mapOf<String, () -> Any>(
+            "flags partial target" to { translation.copy(flagsJson = partialTarget) },
+            "flags not json" to { translation.copy(flagsJson = "{") },
+            "termUsage missing field" to { translation.copy(termUsageJson = """[{"termId":"t"}]""") },
+            "syllabusKeywords not list" to { course.copy(syllabusKeywordsJson = """{"a":1}""") },
+            "surfaceForms not json" to { term.copy(surfaceFormsJson = "binary heaps") }
+        )
+        for ((case, build) in bad) assertRejected(case, build)
+        assertEquals(translation, translation.copy())
+        assertEquals(course, course.copy())
+        assertEquals(term, term.copy())
+    }
 }

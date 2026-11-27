@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import app.ferry.core.database.mapping.JsonColumns
 
 @Entity(
     tableName = "term",
@@ -38,7 +39,11 @@ data class TermEntity(
     val lemmaKey: String,
     @ColumnInfo(name = "surfaceForms") val surfaceFormsJson: String,
     val chosenSenseId: String
-)
+) {
+    init {
+        JsonColumns.decodeStrings(surfaceFormsJson)
+    }
+}
 
 @Entity(
     tableName = "sense",

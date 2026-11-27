@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import app.ferry.core.database.mapping.JsonColumns
 
 // Room 实体只用基本类型和 String：枚举存 name，列表存 JSON 文本，转换都在 mapping/ 里做
 
@@ -20,6 +21,7 @@ data class CourseSpaceEntity(
 ) {
     init {
         requireNonNegative(glossaryVersion, "glossaryVersion")
+        JsonColumns.decodeStrings(syllabusKeywordsJson)
     }
 }
 

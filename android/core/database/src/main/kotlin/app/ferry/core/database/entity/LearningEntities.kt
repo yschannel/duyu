@@ -33,6 +33,9 @@ data class TranslationEntity(
 ) {
     init {
         requireFinite(confidence, "translation confidence")
+        // 两个 JSON 列能经公开 DAO 原样写入：构造时先解码一遍（含疑点区间检查）
+        JsonColumns.decodeTermUsage(termUsageJson)
+        JsonColumns.decodeFlags(flagsJson)
     }
 }
 

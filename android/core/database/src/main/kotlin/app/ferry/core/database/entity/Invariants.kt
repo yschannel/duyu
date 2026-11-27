@@ -9,7 +9,9 @@ package app.ferry.core.database.entity
 //   document.parserVersion ≥ 1（data-model.md 第 1 节"从 1 开始"）；pageCount ≥ 0
 //   segment.order / page、course_space.glossaryVersion、reading_day.dwellMs ≥ 0（基数由契约另定）
 //   term_binding 与 correction.changes 的 start/end：0 ≤ start < end（UTF-16、左闭右开，非空）
-//   translation.flags 的 targetStart/targetEnd：都为空或都有值
+//   translation.flags 的 source / target 区间：0 ≤ start ≤ end（空区间先允许，含义由 T-21 定）；
+//     target 两端都为空或都有值
+//   五个 JSON 列（syllabusKeywords、surfaceForms、termUsage、flags、changes）：实体构造时先解码一遍
 //   correction.seq：唯一（索引，见 CorrectionEntity）
 //
 // 现有的 REAL 值：
@@ -39,6 +41,11 @@ internal fun requireConfidence(value: Float, field: String) {
 /** 计数、版本、时长等不可能为负的整数。 */
 internal fun requireNonNegative(value: Long, field: String) {
     require(value >= 0) { "$field must not be negative" }
+}
+
+/** 允许为空的文本区间（疑点）：0 ≤ start ≤ end。 */
+internal fun requireSpan(start: Int, end: Int, field: String) {
+    require(start in 0..end) { "$field must satisfy 0 <= start <= end" }
 }
 
 /** 文本区间：UTF-16 码元、左闭右开、非空（0 ≤ start < end）。是否超出原文长度由写入类对照原文检查。 */
