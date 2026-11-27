@@ -23,11 +23,7 @@
 | 2026-11-26 | 返工排查 | 已验收 | PR #18 合并（bdd2c17）：ADR-0003 D1–D10 写入契约，经 Codex 四轮审查，CI 通过；T-03 至 T-06 可开工 |
 | 2026-11-26 | 周检模板 | 已实现 | 推荐下周任务前，结合仓库和人工验收复核关键假设；需要提前验证时给出试验与调序建议，由人拍板 |
 | 2026-11-26 | T-02 | 已验收 | PR #17 合并；实际 4 小时（估 4） |
-| 2026-11-26 | T-03 | 已测试 | 大模型网关：DeepSeek 适配器、超时、重试（429 按 Retry-After）、进程内 LRU 缓存、token 计量、日志不含原文；pytest 100 条、ruff、check-docs 通过；真实调用冒烟待本人带密钥运行 |
-| 2026-11-26 | T-03 | 已测试 | Codex 第一轮审查后：上游 model、usage 严格校验（不合法不进日志、计量、缓存）；Retry-After asctime 按 UTC；最终 RATE_LIMITED 带 retry_after；repr 隐藏原文；采样参数数值归一；pytest 132 条通过 |
-| 2026-11-26 | T-03 | 已测试 | Codex 第二轮审查后：日志改为只记本方掌握的值（不记上游返回的任何字符串）；采样参数构造时校验并归一；Retry-After 封顶一天；pytest 173 条通过 |
-| 2026-11-26 | T-03 | 已测试 | Codex 第三轮审查后：httpx/httpcore 日志压到 WARNING（防上游 reason phrase 泄露），Retry-After 按有效位数封顶；pytest 180 条通过 |
-| 2026-11-26 | T-03 | 已测试 | Codex 第四轮复核（20067cc）：可以合并，无阻塞；3 条后续改进转入 T-06 用例（真实 Uvicorn 日志配置下的隐私断言、logger 级别的进程级影响、stop 字节上限） |
+| 2026-11-26 | T-03 | 已测试 | 大模型网关：DeepSeek 适配器、超时、重试（429 按 Retry-After，封顶一天）、进程内 LRU 缓存、token 计量；上游 model、usage 严格校验（不合法不进日志、计量、缓存）；日志只记本方掌握的值、httpx/httpcore 压到 WARNING、repr 隐藏原文；采样参数构造时校验并归一；经 Codex 四轮审查（20067cc 可以合并），pytest 180 条通过；3 条后续改进转入 T-06 用例（真实 Uvicorn 日志配置下的隐私断言、logger 级别的进程级影响、stop 字节上限）；真实调用冒烟待本人带密钥运行 |
 | 2026-11-26 | T-03 | 已验收 | PR #24 合并；实际 3 小时（估 5），含 Codex 四轮审查 |
 | 2026-11-26 | T-04 | 已测试 | Android 骨架：只建 `app` 模块，Hilt + Compose + Material 3，占位页手机浅色/深色 Roborazzi 基准图入库；ktlint、detekt（函数 ≤60、文件 ≤400，边界样例验证）、单元测试、assembleDebug、verifyRoborazziDebug 本地通过；CI 加 android 工作流和 gitleaks；本地需 JDK 21（detekt 1.23.8 不支持 JDK 26） |
 | 2026-11-26 | T-04 | 已测试 | Codex 第一轮：可以合并，无阻塞；顺手处理 4 条后续改进：清掉 wrapper 配置末尾误写入的 301 HTML，detekt 扫整个 src（含以后的源集），文件 400 行检查覆盖模块和根目录的 Gradle 脚本，build job 声明只读权限；补"改文案则 verify 失败"证据 |
