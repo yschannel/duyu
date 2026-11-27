@@ -2,6 +2,7 @@ package app.ferry.core.database
 
 import app.ferry.core.database.mapping.toEntity
 import app.ferry.core.database.mapping.toModel
+import app.ferry.core.model.BBox
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -89,5 +90,20 @@ class ImportWriterTest : DbTest() {
             }
         }
         assertEquals(0L, count("segment"))
+    }
+
+    /** 坏坐标不能落库：否则读回时报错，而同一业务键重导只会返回 Existing，坏记录再也换不掉。 */
+    @Test
+    fun nonFiniteBBoxIsRejectedAndLeavesTheKeyFree() = runTest {
+        val bad = segments.mapIndexed { i, s -> if (i == 1) s.copy(bbox = BBox(Float.NaN, 1f, 2f, 3f)) else s }
+        try {
+            writer.importDocument(doc, bad)
+            fail("expected IllegalArgumentException")
+        } catch (expected: IllegalArgumentException) {
+            assertEquals(0L, count("document"))
+            assertEquals(0L, count("segment"))
+        }
+        assertEquals(ImportResult.Created(doc.id), writer.importDocument(doc, segments))
+        assertEquals(segments, db.segmentDao().getByDocument(doc.id).map { it.toModel() })
     }
 }

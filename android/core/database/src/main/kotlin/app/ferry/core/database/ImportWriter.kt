@@ -26,18 +26,21 @@ class ImportWriter(private val db: FerryDatabase) {
     /**
      * 在一个事务里写入 [document] 和它的全部 [segments]；中途失败则什么都不写。
      * 业务唯一键已存在时返回 [ImportResult.Existing]，不新建文档、不写段落。
-     * 段落必须属于 [document] 且尚未抽取（termsExtractedAt == null），否则抛 [IllegalArgumentException]。
+     * 段落必须属于 [document]、尚未抽取（termsExtractedAt == null）、坐标是有限值，否则抛
+     * [IllegalArgumentException]，且在开事务之前就拒绝。
      */
     suspend fun importDocument(document: Document, segments: List<Segment>): ImportResult {
         require(segments.all { it.docId == document.id }) { "segments must belong to document ${document.id}" }
         require(segments.all { it.termsExtractedAt == null }) { "imported segments must not be extracted yet" }
+        val documentRow = document.toEntity()
+        val segmentRows = segments.map { it.toEntity() }
         return db.writeTransaction {
             val existing = db.documentDao().findByKey(document.courseId, document.contentHash, document.parserVersion)
             if (existing != null) {
                 ImportResult.Existing(existing.id)
             } else {
-                db.documentDao().insert(document.toEntity())
-                db.segmentDao().insertAll(segments.map { it.toEntity() })
+                db.documentDao().insert(documentRow)
+                db.segmentDao().insertAll(segmentRows)
                 ImportResult.Created(document.id)
             }
         }

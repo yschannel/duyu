@@ -63,7 +63,13 @@ fun CorrectionEntity.toModel() = Correction(
     undone = undone
 )
 
-fun Mastery.toEntity() = MasteryEntity(termId, state.name, stability, difficulty, lastReviewAt)
+fun Mastery.toEntity() = MasteryEntity(
+    termId,
+    state.name,
+    stability.requireFinite("stability"),
+    difficulty.requireFinite("difficulty"),
+    lastReviewAt
+)
 
 fun MasteryEntity.toModel() = Mastery(termId, TermState.valueOf(state), stability, difficulty, lastReviewAt)
 

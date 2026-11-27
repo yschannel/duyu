@@ -149,6 +149,25 @@ class ForeignKeyTest : DbTest() {
     }
 
     @Test
+    fun senseWithDanglingTermFailsAndLeavesNothing() = runTest {
+        db.courseSpaceDao().insert(f.course.toEntity())
+        assertConstraintFails {
+            db.writeTransaction { db.termDao().insertSenses(listOf(f.chosenSense.toEntity("missing"))) }
+        }
+        assertEquals(0L, count("sense"))
+        insertTerm(f.term)
+        assertEquals(f.term, db.termDao().getTerm(f.term.id))
+    }
+
+    @Test
+    fun bindingWithDanglingSenseFailsAndLeavesNothing() = runTest {
+        seedAll()
+        val dangling = f.binding.copy(start = 20, end = 25, senseId = "missing")
+        assertConstraintFails { db.writeTransaction { db.termBindingDao().insertAll(listOf(dangling.toEntity())) } }
+        assertEquals(2L, count("term_binding"))
+    }
+
+    @Test
     fun businessKeysAreUnique() = runTest {
         seedAll()
         val sameLemma = f.term.copy(

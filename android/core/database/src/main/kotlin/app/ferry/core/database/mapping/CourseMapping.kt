@@ -65,12 +65,21 @@ fun Segment.toEntity() = SegmentEntity(
     role = role.name,
     text = text,
     page = page,
-    bboxLeft = bbox?.left,
-    bboxTop = bbox?.top,
-    bboxRight = bbox?.right,
-    bboxBottom = bbox?.bottom,
+    bboxLeft = bbox?.left.requireFinite("bbox.left"),
+    bboxTop = bbox?.top.requireFinite("bbox.top"),
+    bboxRight = bbox?.right.requireFinite("bbox.right"),
+    bboxBottom = bbox?.bottom.requireFinite("bbox.bottom"),
     termsExtractedAt = termsExtractedAt
 )
+
+/**
+ * 可空 REAL 列的写入守卫：SQLite 把 NaN 存成 NULL，可空列会悄悄变成"部分为空"、读回时报错；
+ * 无穷大也不是合法的坐标或参数。NOT NULL 列不需要：NaN 在那里会被 NOT NULL 约束当下拒绝。
+ */
+internal fun Float?.requireFinite(field: String): Float? {
+    require(this == null || isFinite()) { "$field must be finite" }
+    return this
+}
 
 fun SegmentEntity.toModel() = Segment(
     id = id,

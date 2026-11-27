@@ -14,14 +14,18 @@ import app.ferry.core.database.entity.TranslationEntity
 import app.ferry.core.database.mapping.toModel
 import app.ferry.core.model.Term
 
+// term、sense、term_binding 有延迟外键：写入方法是 internal，只能在本模块的事务写入类里、
+// 经 writeTransaction 调用。单独调用时 Room 给 @Insert 包的事务会在 COMMIT 时失败，
+// 而 SQLite 不回滚失败的 COMMIT，连接上会留下开着的事务（见 WriteTransaction.kt）
+
 @Dao
 abstract class TermDao {
-    /** term 与 sense 互相引用，单独调用会在自动提交时失败；新建术语要放进同一个事务（第 6 节）。 */
+    /** term 与 sense 互相引用：新建术语时在同一个 writeTransaction 里先写 term 再写 sense（第 6 节）。 */
     @Insert
-    abstract suspend fun insertTerm(term: TermEntity)
+    internal abstract suspend fun insertTerm(term: TermEntity)
 
     @Insert
-    abstract suspend fun insertSenses(senses: List<SenseEntity>)
+    internal abstract suspend fun insertSenses(senses: List<SenseEntity>)
 
     @Query("SELECT * FROM term WHERE id = :id")
     abstract suspend fun getTermEntity(id: String): TermEntity?
@@ -36,12 +40,12 @@ abstract class TermDao {
 }
 
 @Dao
-interface TermBindingDao {
+abstract class TermBindingDao {
     @Insert
-    suspend fun insertAll(bindings: List<TermBindingEntity>)
+    internal abstract suspend fun insertAll(bindings: List<TermBindingEntity>)
 
     @Query("SELECT * FROM term_binding WHERE segmentId = :segmentId ORDER BY startIndex, endIndex")
-    suspend fun getBySegment(segmentId: String): List<TermBindingEntity>
+    abstract suspend fun getBySegment(segmentId: String): List<TermBindingEntity>
 }
 
 @Dao
