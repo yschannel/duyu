@@ -11,7 +11,7 @@
   | 实体 | 业务唯一键 | 撞键时 |
   |---|---|---|
   | `Document` | `(courseId, contentHash, parserVersion)` | 重新导入同一文件到同一门课：直接打开已有文档，不再解析；已抽取的段落不再抽取，`termsExtractedAt == null` 的段落继续抽取（第 6 节） |
-  | `Term` | `(courseId, lemmaKey)`，`lemmaKey` = `lemma` 转小写（`Locale.ROOT`）、合并连续空白、去首尾空白 | 复用已有 `Term`，把新的 `surfaceForms` 并入（去重） |
+  | `Term` | `(courseId, lemmaKey)`，`lemmaKey` = `lemma` 转小写（`Locale.ROOT`）、合并连续空白、去首尾空白；“空白”按 Kotlin `Char.isWhitespace()` 判断（含不换行空格 U+00A0），连续空白合并为一个 U+0020（ADR-0003 D11） | 复用已有 `Term`，把新的 `surfaceForms` 并入（去重） |
   | `Sense` | `(termId, subjectTag, translation)` | 复用已有 `Sense`，不新建 |
 
 - **抽取结果不覆盖本课已有的选择**：某批 `/v1/terms/extract` 返回的术语如果在本课已经存在，新绑定一律用本课当前的 `Term.chosenSenseId`，忽略响应里的 `chosen_sense_index`；只有新建的 `Term` 才按 `chosen_sense_index` 定初始义项。这样纠错改成的 `PERSONAL` 义项不会被后续批次或重新导入冲掉。
@@ -268,8 +268,8 @@ ADR-0003 D2、D4。表名、索引、DAO 命名和 converter 实现由 T-05 定�
 
 **外键与删除**（Beta 0.1 没有删除课程、文档的功能，这里先定方向，免得以后改表）
 - 级联删除：`CourseSpace` → `Document`、`Term`、`Correction`、`ReadingDay`；`Document` → `Segment`；`Segment` → `TermBinding`、`Translation`；`Term` → `Sense`、`Mastery`、`Provenance`。
-- `Sense` 不单独删除：Beta 0.1 只在删除所属 `Term`（随课程级联）时删除 `Sense`。原因是 `Correction` 的 `fromSenseId` / `toSenseId` 和 `changes` 里的 `beforeSenseId` / `afterSenseId` 也引用义项，而 `changes` 是 JSON 列，外键管不到。被 `TermBinding.senseId`、`Term.chosenSenseId` 引用的 `Sense` 另加 RESTRICT。
-- `Term.chosenSenseId → Sense` 与 `Sense.termId → Term` 互相引用：外键声明为延迟检查（`deferred = true`，事务提交时才检查），新建术语时先写 `Term`、`Sense` 再提交。具体由 T-05 实现并测试。
+- `Sense` 不单独删除：Beta 0.1 只在删除所属 `Term`（随课程级联）时删除 `Sense`。原因是 `Correction` 的 `fromSenseId` / `toSenseId` 和 `changes` 里的 `beforeSenseId` / `afterSenseId` 也引用义项，而 `changes` 是 JSON 列，外键管不到。被引用的 `Sense` 禁止删除，两条外键的写法不同（ADR-0003 D12）：`Term.chosenSenseId → Sense` 用 RESTRICT（删除时当下拒绝）；`TermBinding.senseId → Sense` 用 NO ACTION 并延迟检查（事务提交时拒绝）。不对 `TermBinding.senseId` 用 RESTRICT：SQLite 的 RESTRICT 在改动当下检查、不受延迟声明影响，而删除课程时 `Term → Sense` 与 `Document → Segment → TermBinding` 两条级联的先后由建表顺序决定，用 RESTRICT 时删除课程会随顺序失败。
+- `Term.chosenSenseId → Sense` 与 `Sense.termId → Term` 互相引用：外键声明为延迟检查（`deferred = true`，事务提交时才检查；对 RESTRICT 而言只推迟插入和更新时的检查，删除仍当下拒绝），新建术语时先写 `Term`、`Sense` 再提交。具体由 T-05 实现并测试。
 - `Provenance.docId` / `segmentId` 删除时置空（SET NULL）。
 
 **事务入口**

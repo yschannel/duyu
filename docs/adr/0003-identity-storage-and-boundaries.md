@@ -30,6 +30,10 @@ T-01 交接的待办第 2 条：请 Codex 做"返工风险排查"，找出现在
 - **D10 新绑定的置信度按来源确定**：按顺序取第一条成立的：本课义项由用户纠错选定时记 `1.0`（第二轮审查后调到最前，否则模型也选中该义项但分数低时会与纠错写入的值冲突）；模型选的义项和本课一致时用模型分数；两者不一致时记 `0.0`，必定标疑点。纠错把绑定的置信度改为 `1.0`，撤销时连同义项一起还原（`BindingChange` 增加 `beforeConfidence` / `afterConfidence`）。
 - 抽取提交改为"已抽取就跳过"，重复提交不再重写绑定；打开或重新导入文档时继续抽取未完成的段落；`Sense` 不单独删除，因为纠错历史也引用它。
 
+**T-05a 计划阶段的补充（2026-11-27，本人确认 D11、D12）**
+- **D11 `lemmaKey` 的空白**：按 Kotlin `Char.isWhitespace()` 判断（含 U+00A0 等不换行空格），连续空白合并为一个 U+0020。PDF 抽出的文本常带不换行空格；只认 ASCII 空白时，`binary heap` 和带 U+00A0 的 `binary heap` 会成为两个 `Term`。没选正则 `\s`：它在 JVM 上只匹配 ASCII 空白。
+- **D12 被绑定引用的 `Sense`**：`TermBinding.senseId → Sense` 由 RESTRICT 改为 NO ACTION + 延迟检查。SQLite 的 RESTRICT 是动作，在改动当下检查，`DEFERRABLE` 对它无效；删除课程会同时经过 `Term → Sense` 和 `Document → Segment → TermBinding` 两条级联，先后取决于建表顺序。用 SQLite 3.40.1 复现：`document` 表先建时删除课程报 `FOREIGN KEY constraint failed`，`term` 表先建时成功；改为延迟检查后两种顺序都成功，单独删除仍被绑定引用的 `Sense` 在提交时失败。`Term.chosenSenseId` 保留 RESTRICT：删除 `Term` 时它自己的行先被删，不受影响。
+
 具体条文见 `docs/api/data-model.md` 第 1、2、3、5、6 节和 `docs/api/backend-api.md` 第 0、2、3 节。
 
 ## 后果
