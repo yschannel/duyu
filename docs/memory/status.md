@@ -35,3 +35,4 @@
 | 2026-11-27 | 排期 | 已实现 | 本人决定：T-05 拆成 T-05a（#29，5 h）/ T-05b（#30，4 h），必做合计 116 h；T-07 提前，与 T-05a 并行（替代按规则算出的并行候选 T-06），尽早解锁 T-08 标注 |
 | 2026-11-27 | 契约 | 已实现 | T-05a 计划阶段发现：`TermBinding.senseId` 用 RESTRICT 时删除课程随建表顺序失败（SQLite 复现），改为 NO ACTION + 延迟检查（D12）；`lemmaKey` 空白按 `Char.isWhitespace()`（D11）；待本人审阅合并后开工 T-05a |
 | 2026-11-24 | A-04  | 待审   | 评测脚本 run-eval.py 与 terms.jsonl 格式，PR 待审 |
+| 2026-11-27 | T-07 | 已测试 | 评测脚本：退出码改为正确率绝对门槛（≥ 85% 为 0，< 85% 为 1，数据错误为 2），删除 `--threshold`；基线逐条记录 passed_ids/failed_ids，报告列出新增失败、已修复和基线里没有记录的条目（不含标准译法，不影响退出码）；`--write-baseline`；实现拆到 `scripts/evallib/`；新增 eval CI；unittest 16 条通过 |
