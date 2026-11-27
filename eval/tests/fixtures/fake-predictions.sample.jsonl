@@ -1,0 +1,10 @@
+{"id": "os-0001", "output": "内核"}
+{"id": "os-0002", "output": " 页面 "}
+{"id": "ds-0001", "output": "堆"}
+{"id": "ds-0002", "output": "散列表"}
+{"id": "co-0001", "output": "cache 行"}
+{"id": "co-0002", "output": "流水线"}
+{"id": "la-0001", "output": "内核"}
+{"id": "la-0002", "output": "特征值"}
+{"id": "ml-0001", "output": "时刻"}
+{"id": "ml-0002", "output": "学习率"}

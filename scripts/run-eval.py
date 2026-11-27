@@ -1,0 +1,130 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""对术语翻译基准集跑一个模型，输出 Markdown 报告，并与基线逐条比较。
+
+用法：
+    uv run scripts/run-eval.py --suite terms --model fake \\
+        --predictions eval/tests/fixtures/fake-predictions.sample.jsonl \\
+        --benchmark eval/tests/fixtures/terms.sample.jsonl \\
+        --baseline eval/tests/fixtures/baseline.sample.json \\
+        --report eval/reports/terms.md
+
+退出码：0 = 正确率 ≥ 85%；1 = 正确率 < 85%；2 = 用法或数据错误。
+新增失败项（基线通过、本次失败）只列在报告里，不影响退出码。
+实现在 scripts/evallib/，格式说明见 eval/README.md。
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from evallib.baseline import Baseline, baseline_text, load_baseline
+from evallib.output import atomic_write, check_output_paths, encode
+from evallib.report import Result, baseline_record, evaluate, render_report
+from evallib.terms import EvalError, FakeModel, TermModel, load_terms
+
+EXIT_OK = 0
+EXIT_BELOW_BAR = 1
+EXIT_USAGE = 2  # 用法、数据或写入错误；argparse 遇到未知参数时也返回 2
+
+DEFAULT_BENCHMARKS = {"terms": Path("eval/benchmark/terms.jsonl")}
+
+
+def build_model(name: str, args: argparse.Namespace) -> TermModel:
+    if name == "fake":
+        if args.predictions is None:
+            raise EvalError("--model fake 需要同时给出 --predictions")
+        return FakeModel(args.predictions)
+    raise EvalError(f"未知模型 {name!r}；目前只支持：fake")
+
+
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="跑评测基准集，输出 Markdown 报告并与基线逐条比较。"
+    )
+    parser.add_argument(
+        "--suite", required=True, choices=sorted(DEFAULT_BENCHMARKS), help="基准子集"
+    )
+    parser.add_argument("--model", required=True, help="模型名；目前只支持 fake")
+    parser.add_argument("--predictions", type=Path, help="fake 模型的预测文件（JSONL）")
+    parser.add_argument(
+        "--benchmark", type=Path, help="基准集文件，默认 eval/benchmark/<suite>.jsonl"
+    )
+    parser.add_argument("--baseline", type=Path, help="基线 JSON；不给则只报告、不比较")
+    # 一条命令只写一个文件：两个文件无法一起原子替换（Codex 第二轮审查），所以两者互斥。
+    out = parser.add_mutually_exclusive_group()
+    out.add_argument("--report", type=Path, help="报告输出路径；不给则打印到标准输出")
+    out.add_argument(
+        "--write-baseline",
+        type=Path,
+        help="把本次逐条结果写成新格式的基线 JSON（只写基线、不出报告；不能和 --report 同时用）",
+    )
+    return parser.parse_args(argv)
+
+
+def run(args: argparse.Namespace) -> Result:
+    benchmark = args.benchmark or DEFAULT_BENCHMARKS[args.suite]
+    check_output_paths(
+        inputs={
+            "--benchmark": benchmark,
+            "--predictions": args.predictions,
+            "--baseline": args.baseline,
+        },
+        outputs={"--report": args.report, "--write-baseline": args.write_baseline},
+    )
+    items = load_terms(benchmark)
+    model = build_model(args.model, args)
+    baseline: Baseline | None = load_baseline(args.baseline, args.suite) if args.baseline else None
+    return evaluate(args.suite, benchmark, items, model, baseline)
+
+
+def emit(result: Result, args: argparse.Namespace) -> None:
+    """只产出一样东西：基线文件、报告文件或标准输出上的报告。先编码，再原子写入。"""
+    if args.write_baseline:
+        atomic_write(args.write_baseline, encode(baseline_text(baseline_record(result)), "基线"))
+        summarize(result, args.write_baseline)
+        return
+    report = encode(render_report(result), "报告")
+    if args.report:
+        atomic_write(args.report, report)
+        summarize(result, args.report)
+        return
+    try:
+        sys.stdout.flush()
+        sys.stdout.buffer.write(report)
+        sys.stdout.buffer.flush()
+    except OSError as exc:
+        raise EvalError(f"报告写到标准输出失败：{exc.strerror or exc}") from exc
+
+
+def summarize(result: Result, target: Path) -> None:
+    """文件已经写好之后才打印的一行摘要；打印失败不影响已写入的文件。"""
+    diff = result.diff
+    new = "—" if diff is None else str(len(diff.new_failures))
+    try:
+        print(f"{result.suite}: {result.accuracy_pct:.2f}%，新增失败 {new} → {target}")
+    except OSError as exc:
+        raise EvalError(f"{target} 已写入，但摘要输出失败：{exc.strerror or exc}") from exc
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            # 错误信息里可能带有坏 id（如孤立代理项），用转义输出，不能让打印本身崩溃。
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+    args = parse_args(argv)
+    try:
+        result = run(args)
+        emit(result, args)
+    except EvalError as exc:
+        print(f"错误：{exc}", file=sys.stderr)
+        return EXIT_USAGE
+    return EXIT_OK if result.passed else EXIT_BELOW_BAR
+
+
+if __name__ == "__main__":
+    sys.exit(main())

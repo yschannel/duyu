@@ -1,0 +1,18 @@
+{
+  "suite": "terms",
+  "accuracy_pct": 88.89,
+  "passed_ids": [
+    "os-0001",
+    "os-0002",
+    "ds-0001",
+    "co-0001",
+    "co-0002",
+    "la-0001",
+    "la-0002",
+    "ml-0002"
+  ],
+  "failed_ids": [
+    "ds-0002"
+  ],
+  "model": "fake:synthetic"
+}

@@ -1,0 +1,10 @@
+{"id": "os-0001", "term": "kernel", "context": "The kernel schedules processes and handles interrupts.", "course": "操作系统", "accepted": ["内核"], "tags": ["ambiguous"]}
+{"id": "os-0002", "term": "page", "context": "When a page is not in memory, a page fault occurs.", "course": "操作系统", "accepted": ["页", "页面"], "tags": ["ambiguous"]}
+{"id": "ds-0001", "term": "heap", "context": "Insert the key into a binary heap in O(log n) time.", "course": "数据结构", "accepted": ["堆"], "tags": ["ambiguous"]}
+{"id": "ds-0002", "term": "hash table", "context": "A hash table resolves collisions by chaining.", "course": "数据结构", "accepted": ["哈希表", "散列表"], "tags": []}
+{"id": "co-0001", "term": "cache line", "context": "Each cache line holds 64 bytes.", "course": "计算机组成", "accepted": ["缓存行", "Cache 行"], "tags": []}
+{"id": "co-0002", "term": "pipeline", "context": "A five-stage pipeline overlaps instruction execution.", "course": "计算机组成", "accepted": ["流水线"], "tags": []}
+{"id": "la-0001", "term": "kernel", "context": "The kernel of a linear map T is the set of vectors v with T(v) = 0.", "course": "线性代数", "accepted": ["核", "零空间"], "tags": ["ambiguous"]}
+{"id": "la-0002", "term": "eigenvalue", "context": "Find every eigenvalue of the matrix A.", "course": "线性代数", "accepted": ["特征值"], "tags": []}
+{"id": "ml-0001", "term": "moment", "context": "Adam keeps an estimate of the first moment of the gradient.", "course": "机器学习", "accepted": ["矩", "一阶矩"], "tags": ["ambiguous"]}
+{"id": "ml-0002", "term": "learning rate", "context": "A smaller learning rate makes training more stable.", "course": "机器学习", "accepted": ["学习率"], "tags": []}
