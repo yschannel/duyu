@@ -1,0 +1,7 @@
+{
+  "suite": "terms",
+  "accuracy_pct": 50.0,
+  "failed_ids": [
+    "la-0001"
+  ]
+}

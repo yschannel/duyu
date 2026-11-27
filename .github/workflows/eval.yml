@@ -1,0 +1,19 @@
+name: eval
+
+# 只跑评测脚本自身的测试（eval/tests，合成夹具），不碰真实基准集，也不调用任何模型。
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: eval/tests（unittest，只用标准库）
+        run: uv run --no-project --python 3.12 python -m unittest discover -s eval/tests -v
