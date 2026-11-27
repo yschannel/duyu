@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -67,17 +68,22 @@ class OutputSafetyTest(unittest.TestCase):
             # (说明, 额外参数, --report)
             ("写基线到基准集", ["--write-baseline", str(bench)], None),
             ("写基线到预测文件", ["--write-baseline", str(pred)], None),
-            ("写基线到基准集（末尾加点）", ["--write-baseline", f"{bench}."], None),
             ("报告写到基线", ["--baseline", str(base)], base),
             ("报告写到基准集", [], bench),
-            ("报告写到预测文件（末尾加空格）", [], Path(f"{pred} ")),
         ]
+        if os.name == "nt":
+            # 只有 Windows 会去掉路径末尾的点和空格；Linux 上它们是另一个合法文件名。
+            cases += [
+                ("写基线到基准集（末尾加点）", ["--write-baseline", f"{bench}."], None),
+                ("报告写到预测文件（末尾加空格）", [], Path(f"{pred} ")),
+            ]
         snapshot = [(p, p.read_bytes()) for p in (bench, pred, base)]
+        names = sorted(p.name for p in self.tmp.iterdir())
         for name, extra, report in cases:
             with self.subTest(name):
                 proc, _ = run_eval(*extra, benchmark=bench, predictions=pred, report_path=report)
                 self.assert_usage_error(proc, *snapshot)
-                self.assertEqual(len(list(self.tmp.iterdir())), 3, "不应多出文件")
+                self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), names, "不应多出文件")
 
     def test_baseline_may_be_updated_in_place(self) -> None:
         base = self.copy("baseline.twenty.json")
