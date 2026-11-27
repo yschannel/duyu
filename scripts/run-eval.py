@@ -22,13 +22,14 @@ import argparse
 import sys
 from pathlib import Path
 
-from evallib.baseline import Baseline, load_baseline, write_baseline
+from evallib.baseline import Baseline, baseline_text, load_baseline
+from evallib.output import atomic_write, check_output_paths, encode
 from evallib.report import Result, baseline_record, evaluate, render_report
 from evallib.terms import EvalError, FakeModel, TermModel, load_terms
 
 EXIT_OK = 0
 EXIT_BELOW_BAR = 1
-EXIT_USAGE = 2  # argparse 遇到未知参数时也返回 2
+EXIT_USAGE = 2  # 用法、数据或写入错误；argparse 遇到未知参数时也返回 2
 
 DEFAULT_BENCHMARKS = {"terms": Path("eval/benchmark/terms.jsonl")}
 
@@ -61,6 +62,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def run(args: argparse.Namespace) -> Result:
     benchmark = args.benchmark or DEFAULT_BENCHMARKS[args.suite]
+    check_output_paths(
+        inputs={
+            "--benchmark": benchmark,
+            "--predictions": args.predictions,
+            "--baseline": args.baseline,
+        },
+        outputs={"--report": args.report, "--write-baseline": args.write_baseline},
+    )
     items = load_terms(benchmark)
     model = build_model(args.model, args)
     baseline: Baseline | None = load_baseline(args.baseline, args.suite) if args.baseline else None
@@ -68,14 +77,20 @@ def run(args: argparse.Namespace) -> Result:
 
 
 def emit(result: Result, args: argparse.Namespace) -> None:
-    report = render_report(result)
-    if args.write_baseline:
-        write_baseline(args.write_baseline, baseline_record(result))
+    """先全部编码，再按"报告 → 基线"的顺序原子写入；任何一步失败都不替换旧基线。"""
+    report = encode(render_report(result), "报告")
+    baseline = (
+        encode(baseline_text(baseline_record(result)), "基线") if args.write_baseline else None
+    )
+    if args.report:
+        atomic_write(args.report, report)
+    if baseline is not None:
+        atomic_write(args.write_baseline, baseline)
     if not args.report:
-        sys.stdout.write(report)
+        sys.stdout.flush()
+        sys.stdout.buffer.write(report)
+        sys.stdout.buffer.flush()
         return
-    args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.report.write_text(report, encoding="utf-8")
     diff = result.diff
     new = "—" if diff is None else str(len(diff.new_failures))
     print(f"{result.suite}: {result.accuracy_pct:.2f}%，新增失败 {new} → {args.report}")
@@ -84,14 +99,15 @@ def emit(result: Result, args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8")
+            # 错误信息里可能带有坏 id（如孤立代理项），用转义输出，不能让打印本身崩溃。
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     args = parse_args(argv)
     try:
         result = run(args)
+        emit(result, args)
     except EvalError as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return EXIT_USAGE
-    emit(result, args)
     return EXIT_OK if result.passed else EXIT_BELOW_BAR
 
 

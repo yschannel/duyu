@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from evallib.terms import EvalError
+from evallib.terms import EvalError, parse_json, read_text
 
 ID_LISTS = ("passed_ids", "failed_ids")
 
@@ -53,12 +53,7 @@ def _id_set(obj: dict, key: str, path: Path) -> frozenset[str]:
 
 
 def load_baseline(path: Path, suite: str) -> Baseline:
-    if not path.is_file():
-        raise EvalError(f"找不到基线文件：{path}")
-    try:
-        obj = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise EvalError(f"{path}: 不是合法的 JSON（{exc.msg}）") from exc
+    obj = parse_json(read_text(path, "基线"), str(path))
     if not isinstance(obj, dict) or obj.get("suite") != suite:
         raise EvalError(f"{path}: 基线的 suite 必须是 {suite!r}")
     accuracy = _accuracy(obj, path)
@@ -72,7 +67,23 @@ def load_baseline(path: Path, suite: str) -> Baseline:
     both = sorted(passed & failed)
     if both:
         raise EvalError(f"{path}: 这些 id 同时出现在两个列表中：{', '.join(both)}")
+    _check_consistent(accuracy, passed, failed, path)
     return Baseline(accuracy, passed, failed)
+
+
+def _check_consistent(
+    accuracy: float, passed: frozenset[str], failed: frozenset[str], path: Path
+) -> None:
+    """逐条基线的正确率必须和列表算出来的一致（允许两位小数取整带来的 0.01 误差）。"""
+    total = len(passed) + len(failed)
+    if total == 0:
+        raise EvalError(f"{path}: 'passed_ids' 和 'failed_ids' 不能都为空")
+    exact = len(passed) * 100 / total
+    if abs(accuracy - exact) > 0.01:
+        raise EvalError(
+            f"{path}: 'accuracy_pct' 是 {accuracy}，但列表算出的是 {exact:.2f}"
+            f"（{len(passed)} / {total}）"
+        )
 
 
 def compare(baseline: Baseline, passed: Iterable[str], failed: Iterable[str]) -> Diff | None:
@@ -88,8 +99,6 @@ def compare(baseline: Baseline, passed: Iterable[str], failed: Iterable[str]) ->
     )
 
 
-def write_baseline(path: Path, record: dict) -> None:
-    """record 由 report.baseline_record 生成；不含任何标准译法。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(record, ensure_ascii=False, indent=2) + "\n"
-    path.write_text(text, encoding="utf-8")
+def baseline_text(record: dict) -> str:
+    """record 由 report.baseline_record 生成；不含任何标准译法。写入见 output.atomic_write。"""
+    return json.dumps(record, ensure_ascii=False, indent=2) + "\n"

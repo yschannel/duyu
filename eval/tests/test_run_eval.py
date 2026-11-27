@@ -33,7 +33,7 @@ def run_eval(
     benchmark: Path = SAMPLE,
     predictions: Path = SAMPLE_PRED,
     baseline: Path | None = None,
-    report_path: Path | None | str = AUTO,
+    report_path: Path | str | None = AUTO,
 ) -> tuple[subprocess.CompletedProcess[str], str]:
     """用假模型跑一遍，返回进程结果和报告正文。
 

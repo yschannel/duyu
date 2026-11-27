@@ -21,6 +21,11 @@ def meets_bar(correct: int, total: int) -> bool:
     return correct * 100 >= PASS_BAR_PCT * total
 
 
+def accuracy_pct(correct: int, total: int) -> float:
+    """向下截断到两位小数：显示值不会高于真实值（84.996% 显示 84.99%，不显示 85.00%）。"""
+    return (correct * 10000 // total) / 100
+
+
 @dataclass(frozen=True)
 class Result:
     suite: str
@@ -46,7 +51,7 @@ class Result:
 
     @property
     def accuracy_pct(self) -> float:
-        return round(self.correct * 100 / self.total, 2)
+        return accuracy_pct(self.correct, self.total)
 
     @property
     def passed(self) -> bool:

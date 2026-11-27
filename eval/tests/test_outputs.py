@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -30,7 +31,9 @@ class OutputSafetyTest(unittest.TestCase):
         shutil.copyfile(FIXTURES / name, dst)
         return dst
 
-    def assert_usage_error(self, proc, *untouched: tuple[Path, bytes]) -> None:
+    def assert_usage_error(
+        self, proc: subprocess.CompletedProcess[str], *untouched: tuple[Path, bytes]
+    ) -> None:
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
         for path, before in untouched:

@@ -23,20 +23,35 @@ class TermItem:
     tags: list[str] = field(default_factory=list)
 
 
-def read_json_lines(path: Path, what: str) -> list[tuple[str, object]]:
-    """逐行解析 JSONL，跳过空行；返回 (位置, 对象)。"""
+def read_text(path: Path, what: str) -> str:
     if not path.is_file():
         raise EvalError(f"找不到{what}文件：{path}")
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise EvalError(f"{path}: 不是 UTF-8 编码（第 {exc.start} 字节）") from exc
+    except OSError as exc:
+        raise EvalError(f"读取 {path} 失败：{exc.strerror or exc}") from exc
+
+
+def parse_json(text: str, where: str) -> object:
+    """JSON 语法错误和数值错误（如超过 4300 位的整数）都算数据错误。"""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise EvalError(f"{where}: 不是合法的 JSON（{exc.msg}）") from exc
+    except ValueError as exc:
+        raise EvalError(f"{where}: JSON 里的数值无法解析（{exc}）") from exc
+
+
+def read_json_lines(path: Path, what: str) -> list[tuple[str, object]]:
+    """逐行解析 JSONL，跳过空行；返回 (位置, 对象)。"""
     rows: list[tuple[str, object]] = []
-    lines = path.read_text(encoding="utf-8").splitlines()
+    lines = read_text(path, what).splitlines()
     for lineno, line in enumerate(lines, start=1):
-        if not line.strip():
-            continue
-        where = f"{path}:{lineno}"
-        try:
-            rows.append((where, json.loads(line)))
-        except json.JSONDecodeError as exc:
-            raise EvalError(f"{where}: 不是合法的 JSON（{exc.msg}）") from exc
+        if line.strip():
+            where = f"{path}:{lineno}"
+            rows.append((where, parse_json(line, where)))
     return rows
 
 
