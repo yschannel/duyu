@@ -80,10 +80,10 @@ class EntityInvariantTest {
         for (c in listOf(0f, 0.6f, 0.875f, 1f)) assertEquals(c, binding(c).confidence)
     }
 
-    /** 契约没写 Translation.confidence 的范围，这里只要求有限值。 */
+    /** data-model.md 第 2 节、ADR-0003 D13：Translation.confidence 取值 0..1，与绑定一致。 */
     @Test
-    fun translationConfidenceMustBeFinite() {
-        for (c in nonFinite) assertRejected("translation $c") { translation(c) }
+    fun translationConfidenceMustBeWithinZeroAndOne() {
+        for (c in nonFinite + listOf(-0.01f, 1.01f, -1f, 2f)) assertRejected("translation $c") { translation(c) }
         for (c in listOf(0f, 0.91f, 1f)) assertEquals(c, translation(c).confidence)
     }
 }
