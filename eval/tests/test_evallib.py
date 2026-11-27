@@ -11,7 +11,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 from evallib.baseline import Baseline, compare  # noqa: E402
-from evallib.report import meets_bar  # noqa: E402
+from evallib.report import accuracy_pct, meets_bar  # noqa: E402
 from evallib.terms import is_correct  # noqa: E402
 
 
@@ -32,6 +32,26 @@ class MeetsBarTest(unittest.TestCase):
         for name, correct, total, want in cases:
             with self.subTest(name):
                 self.assertEqual(meets_bar(correct, total), want)
+
+
+class AccuracyPctTest(unittest.TestCase):
+    """显示的正确率向下截断到两位小数：不会把未达标的 84.996% 显示成 85.00%。"""
+
+    def test_accuracy_pct(self) -> None:
+        cases = [
+            # (说明, 答对, 总数, 期望)
+            ("84.996% 截断为 84.99", 21249, 25000, 84.99),
+            ("85% 正好", 17, 20, 85.0),
+            ("2/3", 2, 3, 66.66),
+            ("8/9", 8, 9, 88.88),
+            ("100%", 1, 1, 100.0),
+            ("0%", 0, 3, 0.0),
+        ]
+        for name, correct, total, want in cases:
+            with self.subTest(name):
+                self.assertEqual(accuracy_pct(correct, total), want)
+                # 显示值和门槛结论不能矛盾
+                self.assertEqual(want >= 85, meets_bar(correct, total))
 
 
 class CompareTest(unittest.TestCase):

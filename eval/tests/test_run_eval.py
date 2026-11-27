@@ -23,6 +23,7 @@ SAMPLE = FIXTURES / "terms.sample.jsonl"
 SAMPLE_PRED = FIXTURES / "fake-predictions.sample.jsonl"
 TWENTY = FIXTURES / "terms.twenty.jsonl"
 
+AUTO = "auto"
 NEW_FAILURES = "## 新增失败"
 FIXED = "## 已修复"
 
@@ -32,10 +33,14 @@ def run_eval(
     benchmark: Path = SAMPLE,
     predictions: Path = SAMPLE_PRED,
     baseline: Path | None = None,
+    report_path: Path | None | str = AUTO,
 ) -> tuple[subprocess.CompletedProcess[str], str]:
-    """用假模型跑一遍，返回进程结果和报告正文。"""
+    """用假模型跑一遍，返回进程结果和报告正文。
+
+    report_path 默认写到临时目录；给 None 则不传 --report（报告进标准输出）。
+    """
     with tempfile.TemporaryDirectory() as tmp:
-        report = Path(tmp) / "report.md"
+        report = Path(tmp) / "report.md" if report_path == AUTO else report_path
         args = [
             sys.executable,
             str(SCRIPT),
@@ -47,9 +52,9 @@ def run_eval(
             "fake",
             "--predictions",
             str(predictions),
-            "--report",
-            str(report),
         ]
+        if report is not None:
+            args += ["--report", str(report)]
         if baseline is not None:
             args += ["--baseline", str(baseline)]
         args += list(extra)
@@ -61,7 +66,7 @@ def run_eval(
             cwd=REPO_ROOT,
             check=False,
         )
-        text = report.read_text(encoding="utf-8") if report.exists() else ""
+        text = report.read_text(encoding="utf-8") if report and report.is_file() else ""
         return proc, text
 
 
@@ -88,6 +93,14 @@ class ExitCodeTest(unittest.TestCase):
             ("16/20 = 80%", TWENTY, "twenty-16", None, 1, "80.00%"),
             ("20/20 = 100%", TWENTY, "twenty-20", None, 0, "100.00%"),
             ("样例 8/10 = 80%", SAMPLE, "sample", None, 1, "80.00%"),
+            (
+                "85% 达标，比 100% 基线低 15 个百分点也通过",
+                TWENTY,
+                "twenty-17",
+                FIXTURES / "baseline.legacy-100.json",
+                0,
+                "-15.00",
+            ),
             (
                 "比旧基线高也不救 80%",
                 SAMPLE,
@@ -129,6 +142,10 @@ class ExitCodeTest(unittest.TestCase):
             ("列表里 id 重复", base("baseline.bad-duplicate.json"), "os-0001"),
             ("基线 suite 不一致", base("baseline.bad-suite.json"), "suite"),
             ("--threshold 已删除", ["--threshold", "1.0"], "--threshold"),
+            ("基准集不是 UTF-8", ["--benchmark", str(FIXTURES / "terms.bad-utf8.jsonl")], "UTF-8"),
+            ("基线数字超长", base("baseline.bad-bigint.json"), "bad-bigint"),
+            ("逐条基线正确率与列表不符", base("baseline.bad-accuracy.json"), "accuracy_pct"),
+            ("逐条基线两个列表都为空", base("baseline.bad-empty.json"), "为空"),
         ]
         for name, extra, want_err in cases:
             with self.subTest(name):
@@ -136,6 +153,7 @@ class ExitCodeTest(unittest.TestCase):
                 self.assertEqual(proc.returncode, 2, proc.stderr)
                 self.assertIn(want_err, proc.stderr)
                 self.assertEqual(report, "", "数据错误时不应写出报告")
+                self.assertNotIn("Traceback", proc.stderr)
 
 
 class BaselineDiffTest(unittest.TestCase):
