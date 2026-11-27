@@ -1,11 +1,15 @@
 """输出文件的安全写入。
 
-三条规则（Codex 第一轮审查后加入）：
-1. 输出路径不能指向输入文件，两个输出也不能是同一个文件；
-   唯一的例外是 --write-baseline 与 --baseline 相同（先读进内存，再原地更新）。
-2. 先把所有输出编码成字节，编码失败时一个文件都不写。
-3. 每个文件先写到同目录的临时文件再 os.replace，写失败时旧文件保持原样；
-   先写报告、后写基线，报告写不出时旧基线不会被替换。
+规则（Codex 第一、二轮审查后确定）：
+1. 一条命令只写一个文件（--report 与 --write-baseline 在 argparse 里互斥）：
+   两个文件无法一起原子替换，第二个失败时第一个已经换掉了。
+2. 输出路径不能指向输入文件；唯一例外是 --write-baseline 与 --baseline 相同
+   （旧基线先读进内存再比较，然后才替换）。Windows 会去掉路径末尾的点和空格，
+   所以比较时同时用 abspath（与 Windows 打开文件时的规则一致）。
+3. 先编码成字节，编码失败时不动任何文件。
+4. 先写同目录的临时文件再 os.replace，失败时旧文件保持原样。
+   已知限制：覆盖后的新文件使用所在目录的继承权限，不保留旧文件单独设置的权限
+   （标准库无法复制 Windows ACL）。输出只是报告和基线，不含用户原文。
 """
 
 from __future__ import annotations
@@ -20,9 +24,15 @@ from evallib.terms import EvalError
 ALLOWED_SAME = {("--write-baseline", "--baseline")}
 
 
+def _key(p: Path) -> str:
+    return os.path.normcase(os.path.abspath(p))
+
+
 def _same(a: Path, b: Path) -> bool:
-    if a.exists() and b.exists():
-        return os.path.samefile(a, b)
+    if a.exists() and b.exists() and os.path.samefile(a, b):
+        return True
+    if _key(a) == _key(b):
+        return True
     return os.path.normcase(a.resolve()) == os.path.normcase(b.resolve())
 
 

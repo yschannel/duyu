@@ -75,9 +75,7 @@ class OutputSafetyTest(unittest.TestCase):
         snapshot = [(p, p.read_bytes()) for p in (bench, pred, base)]
         for name, extra, report in cases:
             with self.subTest(name):
-                proc, _ = run_eval(
-                    *extra, benchmark=bench, predictions=pred, report_path=report
-                )
+                proc, _ = run_eval(*extra, benchmark=bench, predictions=pred, report_path=report)
                 self.assert_usage_error(proc, *snapshot)
                 self.assertEqual(len(list(self.tmp.iterdir())), 3, "不应多出文件")
 

@@ -55,8 +55,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--benchmark", type=Path, help="基准集文件，默认 eval/benchmark/<suite>.jsonl"
     )
     parser.add_argument("--baseline", type=Path, help="基线 JSON；不给则只报告、不比较")
-    parser.add_argument("--report", type=Path, help="报告输出路径；不给则打印到标准输出")
-    parser.add_argument("--write-baseline", type=Path, help="把本次逐条结果写成新格式的基线 JSON")
+    # 一条命令只写一个文件：两个文件无法一起原子替换（Codex 第二轮审查），所以两者互斥。
+    out = parser.add_mutually_exclusive_group()
+    out.add_argument("--report", type=Path, help="报告输出路径；不给则打印到标准输出")
+    out.add_argument(
+        "--write-baseline",
+        type=Path,
+        help="把本次逐条结果写成新格式的基线 JSON（只写基线、不出报告；不能和 --report 同时用）",
+    )
     return parser.parse_args(argv)
 
 
@@ -77,23 +83,32 @@ def run(args: argparse.Namespace) -> Result:
 
 
 def emit(result: Result, args: argparse.Namespace) -> None:
-    """先全部编码，再按"报告 → 基线"的顺序原子写入；任何一步失败都不替换旧基线。"""
+    """只产出一样东西：基线文件、报告文件或标准输出上的报告。先编码，再原子写入。"""
+    if args.write_baseline:
+        atomic_write(args.write_baseline, encode(baseline_text(baseline_record(result)), "基线"))
+        summarize(result, args.write_baseline)
+        return
     report = encode(render_report(result), "报告")
-    baseline = (
-        encode(baseline_text(baseline_record(result)), "基线") if args.write_baseline else None
-    )
     if args.report:
         atomic_write(args.report, report)
-    if baseline is not None:
-        atomic_write(args.write_baseline, baseline)
-    if not args.report:
+        summarize(result, args.report)
+        return
+    try:
         sys.stdout.flush()
         sys.stdout.buffer.write(report)
         sys.stdout.buffer.flush()
-        return
+    except OSError as exc:
+        raise EvalError(f"报告写到标准输出失败：{exc.strerror or exc}") from exc
+
+
+def summarize(result: Result, target: Path) -> None:
+    """文件已经写好之后才打印的一行摘要；打印失败不影响已写入的文件。"""
     diff = result.diff
     new = "—" if diff is None else str(len(diff.new_failures))
-    print(f"{result.suite}: {result.accuracy_pct:.2f}%，新增失败 {new} → {args.report}")
+    try:
+        print(f"{result.suite}: {result.accuracy_pct:.2f}%，新增失败 {new} → {target}")
+    except OSError as exc:
+        raise EvalError(f"{target} 已写入，但摘要输出失败：{exc.strerror or exc}") from exc
 
 
 def main(argv: list[str] | None = None) -> int:

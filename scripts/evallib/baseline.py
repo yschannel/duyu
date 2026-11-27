@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 
 from evallib.terms import EvalError, parse_json, read_text
@@ -74,14 +75,15 @@ def load_baseline(path: Path, suite: str) -> Baseline:
 def _check_consistent(
     accuracy: float, passed: frozenset[str], failed: frozenset[str], path: Path
 ) -> None:
-    """逐条基线的正确率必须和列表算出来的一致（允许两位小数取整带来的 0.01 误差）。"""
+    """逐条基线的正确率必须和列表算出来的一致（允许两位小数取整带来的 0.01 误差，含 0.01）。"""
     total = len(passed) + len(failed)
     if total == 0:
         raise EvalError(f"{path}: 'passed_ids' 和 'failed_ids' 不能都为空")
-    exact = len(passed) * 100 / total
-    if abs(accuracy - exact) > 0.01:
+    # 用分数精确比较：浮点里 85.01 - 85.0 = 0.010000000000005，会把正好 0.01 误判为超限。
+    exact = Fraction(len(passed) * 100, total)
+    if abs(Fraction(str(accuracy)) - exact) > Fraction(1, 100):
         raise EvalError(
-            f"{path}: 'accuracy_pct' 是 {accuracy}，但列表算出的是 {exact:.2f}"
+            f"{path}: 'accuracy_pct' 是 {accuracy}，但列表算出的是 {float(exact):.2f}"
             f"（{len(passed)} / {total}）"
         )
 
