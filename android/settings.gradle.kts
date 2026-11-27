@@ -18,3 +18,5 @@ rootProject.name = "ferry"
 
 // 模块划分见 ADR-0003 D6：core/* 模块等到有代码的 issue 才建
 include(":app")
+include(":core:model")
+include(":core:database")

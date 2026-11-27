@@ -34,3 +34,4 @@
 | 2026-11-27 | T-04 | 已验收 | PR #27 合并；实际 3 小时（估 6），含 Codex 一轮审查 |
 | 2026-11-27 | 排期 | 已实现 | 本人决定：T-05 拆成 T-05a（#29，5 h）/ T-05b（#30，4 h），必做合计 116 h；T-07 提前，与 T-05a 并行（替代按规则算出的并行候选 T-06），尽早解锁 T-08 标注 |
 | 2026-11-27 | 契约 | 已实现 | T-05a 计划阶段发现：`TermBinding.senseId` 用 RESTRICT 时删除课程随建表顺序失败（SQLite 复现），改为 NO ACTION + 延迟检查（D12）；`lemmaKey` 空白按 `Char.isWhitespace()`（D11）；待本人审阅合并后开工 T-05a |
+| 2026-11-27 | T-05a | 已测试 | `core/model`（纯 Kotlin JVM）+ `core/database`（Room 2.8.5 v1，11 张表，schema 导出）；导入事务、外键（级联 / RESTRICT / SET NULL / 延迟检查）、JSON 列、映射往返、schema v1 校验；跨表写入统一走 `writeTransaction`（提交前 `foreign_key_check`：SQLite 延迟外键 COMMIT 失败后事务不回滚）；单元测试 42 条 + ktlint、detekt、assembleDebug、verifyRoborazziDebug、check-docs 本地通过 |
