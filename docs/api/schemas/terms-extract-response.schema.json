@@ -1,0 +1,148 @@
+{
+  "$defs": {
+    "ExtractedSense": {
+      "additionalProperties": false,
+      "properties": {
+        "authority": {
+          "enum": [
+            "STANDARD",
+            "MODEL"
+          ],
+          "title": "Authority",
+          "type": "string"
+        },
+        "gloss": {
+          "title": "Gloss",
+          "type": "string"
+        },
+        "subject_tag": {
+          "minLength": 1,
+          "title": "Subject Tag",
+          "type": "string"
+        },
+        "translation": {
+          "minLength": 1,
+          "title": "Translation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject_tag",
+        "translation",
+        "gloss",
+        "authority"
+      ],
+      "title": "ExtractedSense",
+      "type": "object"
+    },
+    "ExtractedTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "chosen_sense_index": {
+          "minimum": 0,
+          "title": "Chosen Sense Index",
+          "type": "integer"
+        },
+        "confidence": {
+          "description": "0..1",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "lemma": {
+          "minLength": 1,
+          "title": "Lemma",
+          "type": "string"
+        },
+        "occurrences": {
+          "items": {
+            "$ref": "#/$defs/Occurrence"
+          },
+          "minItems": 1,
+          "title": "Occurrences",
+          "type": "array"
+        },
+        "senses": {
+          "items": {
+            "$ref": "#/$defs/ExtractedSense"
+          },
+          "minItems": 1,
+          "title": "Senses",
+          "type": "array"
+        }
+      },
+      "required": [
+        "lemma",
+        "occurrences",
+        "senses",
+        "chosen_sense_index",
+        "confidence"
+      ],
+      "title": "ExtractedTerm",
+      "type": "object"
+    },
+    "Occurrence": {
+      "additionalProperties": false,
+      "properties": {
+        "end": {
+          "description": "UTF-16 码元偏移，左闭右开",
+          "minimum": 0,
+          "title": "End",
+          "type": "integer"
+        },
+        "segment_id": {
+          "minLength": 1,
+          "title": "Segment Id",
+          "type": "string"
+        },
+        "start": {
+          "description": "UTF-16 码元偏移，左闭右开",
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "surface": {
+          "minLength": 1,
+          "title": "Surface",
+          "type": "string"
+        }
+      },
+      "required": [
+        "segment_id",
+        "start",
+        "end",
+        "surface"
+      ],
+      "title": "Occurrence",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "model_id": {
+      "minLength": 1,
+      "title": "Model Id",
+      "type": "string"
+    },
+    "prompt_version": {
+      "minLength": 1,
+      "title": "Prompt Version",
+      "type": "string"
+    },
+    "terms": {
+      "items": {
+        "$ref": "#/$defs/ExtractedTerm"
+      },
+      "title": "Terms",
+      "type": "array"
+    }
+  },
+  "required": [
+    "terms",
+    "model_id",
+    "prompt_version"
+  ],
+  "title": "ExtractResponse",
+  "type": "object"
+}

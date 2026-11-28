@@ -1,0 +1,279 @@
+{
+  "$defs": {
+    "DoneLine": {
+      "additionalProperties": false,
+      "properties": {
+        "cached_segments": {
+          "minimum": 0,
+          "title": "Cached Segments",
+          "type": "integer"
+        },
+        "type": {
+          "const": "done",
+          "title": "Type",
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage"
+        }
+      },
+      "required": [
+        "type",
+        "usage",
+        "cached_segments"
+      ],
+      "title": "DoneLine",
+      "type": "object"
+    },
+    "SegmentErrorLine": {
+      "additionalProperties": false,
+      "description": "某段失败，其余段落继续。流已经开始，RATE_LIMITED 在这里不带等待秒数。",
+      "properties": {
+        "code": {
+          "enum": [
+            "BAD_REQUEST",
+            "RATE_LIMITED",
+            "CONTENT_BLOCKED",
+            "UPSTREAM_UNAVAILABLE"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "segment_id": {
+          "minLength": 1,
+          "title": "Segment Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "segment_error",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "segment_id",
+        "code"
+      ],
+      "title": "SegmentErrorLine",
+      "type": "object"
+    },
+    "SegmentLine": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "description": "0..1",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "flags": {
+          "items": {
+            "$ref": "#/$defs/SuspectFlag"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "model_id": {
+          "minLength": 1,
+          "title": "Model Id",
+          "type": "string"
+        },
+        "prompt_version": {
+          "minLength": 1,
+          "title": "Prompt Version",
+          "type": "string"
+        },
+        "segment_id": {
+          "minLength": 1,
+          "title": "Segment Id",
+          "type": "string"
+        },
+        "term_usage": {
+          "items": {
+            "$ref": "#/$defs/TermUsage"
+          },
+          "title": "Term Usage",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "type": {
+          "const": "segment",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "segment_id",
+        "text",
+        "term_usage",
+        "flags",
+        "confidence",
+        "model_id",
+        "prompt_version"
+      ],
+      "title": "SegmentLine",
+      "type": "object"
+    },
+    "SuspectFlag": {
+      "additionalProperties": false,
+      "description": "source_* 指向段落原文，target_* 指向本行译文；两个 target 同时有值或同时为 null。",
+      "properties": {
+        "alternatives": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SuspectKind"
+        },
+        "source_end": {
+          "description": "UTF-16 码元偏移，左闭右开",
+          "minimum": 0,
+          "title": "Source End",
+          "type": "integer"
+        },
+        "source_start": {
+          "description": "UTF-16 码元偏移，左闭右开",
+          "minimum": 0,
+          "title": "Source Start",
+          "type": "integer"
+        },
+        "target_end": {
+          "anyOf": [
+            {
+              "description": "UTF-16 码元偏移，左闭右开",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Target End"
+        },
+        "target_start": {
+          "anyOf": [
+            {
+              "description": "UTF-16 码元偏移，左闭右开",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Target Start"
+        }
+      },
+      "required": [
+        "kind",
+        "source_start",
+        "source_end",
+        "target_start",
+        "target_end",
+        "detail",
+        "alternatives"
+      ],
+      "title": "SuspectFlag",
+      "type": "object"
+    },
+    "SuspectKind": {
+      "enum": [
+        "LOW_CONFIDENCE_TERM",
+        "TERM_MISMATCH",
+        "NUMBER",
+        "UNIT",
+        "NEGATION",
+        "MODAL",
+        "COMPARISON",
+        "FORMULA_ALTERED"
+      ],
+      "title": "SuspectKind",
+      "type": "string"
+    },
+    "TermUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "matched": {
+          "title": "Matched",
+          "type": "boolean"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "term_id": {
+          "minLength": 1,
+          "title": "Term Id",
+          "type": "string"
+        },
+        "used_translation": {
+          "title": "Used Translation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "term_id",
+        "source",
+        "used_translation",
+        "matched"
+      ],
+      "title": "TermUsage",
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "input_tokens",
+        "output_tokens"
+      ],
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "done": "#/$defs/DoneLine",
+      "segment": "#/$defs/SegmentLine",
+      "segment_error": "#/$defs/SegmentErrorLine"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/SegmentLine"
+    },
+    {
+      "$ref": "#/$defs/SegmentErrorLine"
+    },
+    {
+      "$ref": "#/$defs/DoneLine"
+    }
+  ],
+  "title": "StreamLine"
+}

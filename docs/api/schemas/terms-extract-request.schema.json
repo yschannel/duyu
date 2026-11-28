@@ -1,0 +1,112 @@
+{
+  "$defs": {
+    "CourseContext": {
+      "additionalProperties": false,
+      "properties": {
+        "course_name": {
+          "minLength": 1,
+          "title": "Course Name",
+          "type": "string"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "syllabus_keywords": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Syllabus Keywords",
+          "type": "array"
+        },
+        "textbook": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Textbook"
+        }
+      },
+      "required": [
+        "course_name",
+        "subject",
+        "syllabus_keywords"
+      ],
+      "title": "CourseContext",
+      "type": "object"
+    },
+    "ExtractSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/SegmentRole"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "role"
+      ],
+      "title": "ExtractSegment",
+      "type": "object"
+    },
+    "SegmentRole": {
+      "enum": [
+        "BODY",
+        "HEADING",
+        "DEFINITION",
+        "THEOREM",
+        "CAPTION",
+        "CODE",
+        "FORMULA",
+        "FOOTNOTE",
+        "LIST_ITEM"
+      ],
+      "title": "SegmentRole",
+      "type": "string"
+    },
+    "Subject": {
+      "enum": [
+        "CS",
+        "OTHER"
+      ],
+      "title": "Subject",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "段落 ID 在一批里必须唯一：响应里的出现位置按 segment_id 对应原文，重复时偏移无法确定。",
+  "properties": {
+    "course": {
+      "$ref": "#/$defs/CourseContext"
+    },
+    "segments": {
+      "items": {
+        "$ref": "#/$defs/ExtractSegment"
+      },
+      "maxItems": 40,
+      "minItems": 1,
+      "title": "Segments",
+      "type": "array"
+    }
+  },
+  "required": [
+    "course",
+    "segments"
+  ],
+  "title": "ExtractRequest",
+  "type": "object"
+}

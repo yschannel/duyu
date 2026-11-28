@@ -19,6 +19,8 @@
 ### 契约
 - `docs/api/data-model.md` — 共享数据模型、哈希约定、缓存失效、渐隐接口、纠错传播步骤 — 改动 `core/model`、`core/database`、导入管线、纠错、渐隐时
 - `docs/api/backend-api.md` — 后端接口、错误码、限额 — 改动后端接口或客户端网络层时
+- `docs/api/schemas/` — 从后端 Pydantic 模型导出的 JSON Schema（CI 比对，不手改） — 改动接口模型时重新导出
+- `docs/api/fixtures/` — 手写的接口黄金样例（请求、响应、NDJSON 流、错误），后端契约测试与 Android 单元测试共用 — 改动接口、客户端网络层或对着 mock 联调时
 
 ### 决策与经验
 - `docs/adr/` — 架构决策，文件名即主题（`0002-solo-development.md` 说明为什么一人开发） — 想知道"为什么这样设计"时，按文件名挑着读
