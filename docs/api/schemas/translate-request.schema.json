@@ -1,0 +1,188 @@
+{
+  "$defs": {
+    "Authority": {
+      "enum": [
+        "PERSONAL",
+        "COURSE",
+        "STANDARD",
+        "MODEL"
+      ],
+      "title": "Authority",
+      "type": "string"
+    },
+    "Binding": {
+      "additionalProperties": false,
+      "properties": {
+        "authority": {
+          "$ref": "#/$defs/Authority"
+        },
+        "confidence": {
+          "description": "0..1",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "end": {
+          "description": "UTF-16 码元偏移，左闭右开",
+          "minimum": 0,
+          "title": "End",
+          "type": "integer"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "start": {
+          "description": "UTF-16 码元偏移，左闭右开",
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "term_id": {
+          "minLength": 1,
+          "title": "Term Id",
+          "type": "string"
+        },
+        "translation": {
+          "minLength": 1,
+          "title": "Translation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "term_id",
+        "source",
+        "start",
+        "end",
+        "translation",
+        "authority",
+        "confidence"
+      ],
+      "title": "Binding",
+      "type": "object"
+    },
+    "CourseContext": {
+      "additionalProperties": false,
+      "properties": {
+        "course_name": {
+          "minLength": 1,
+          "title": "Course Name",
+          "type": "string"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "syllabus_keywords": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Syllabus Keywords",
+          "type": "array"
+        },
+        "textbook": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Textbook"
+        }
+      },
+      "required": [
+        "course_name",
+        "subject",
+        "syllabus_keywords"
+      ],
+      "title": "CourseContext",
+      "type": "object"
+    },
+    "SegmentRole": {
+      "enum": [
+        "BODY",
+        "HEADING",
+        "DEFINITION",
+        "THEOREM",
+        "CAPTION",
+        "CODE",
+        "FORMULA",
+        "FOOTNOTE",
+        "LIST_ITEM"
+      ],
+      "title": "SegmentRole",
+      "type": "string"
+    },
+    "Subject": {
+      "enum": [
+        "CS",
+        "OTHER"
+      ],
+      "title": "Subject",
+      "type": "string"
+    },
+    "TranslateSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "bindings": {
+          "items": {
+            "$ref": "#/$defs/Binding"
+          },
+          "title": "Bindings",
+          "type": "array"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/SegmentRole"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "role",
+        "bindings"
+      ],
+      "title": "TranslateSegment",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "course": {
+      "$ref": "#/$defs/CourseContext"
+    },
+    "segments": {
+      "items": {
+        "$ref": "#/$defs/TranslateSegment"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Segments",
+      "type": "array"
+    },
+    "target_lang": {
+      "const": "zh-CN",
+      "title": "Target Lang",
+      "type": "string"
+    }
+  },
+  "required": [
+    "course",
+    "target_lang",
+    "segments"
+  ],
+  "title": "TranslateRequest",
+  "type": "object"
+}

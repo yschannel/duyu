@@ -1,0 +1,35 @@
+{
+  "course": {
+    "course_name": "数据结构",
+    "subject": "CS",
+    "textbook": "Data Structures and Algorithm Analysis in C",
+    "syllabus_keywords": ["线性表", "树", "堆", "图", "排序"]
+  },
+  "target_lang": "zh-CN",
+  "segments": [
+    {
+      "id": "a1b2c3d4e5f60718",
+      "text": "A binary heap is a complete binary tree.",
+      "role": "BODY",
+      "bindings": [
+        { "term_id": "t_19", "source": "binary heap", "start": 2, "end": 13, "translation": "二叉堆", "authority": "STANDARD", "confidence": 0.93 },
+        { "term_id": "t_20", "source": "complete binary tree", "start": 19, "end": 39, "translation": "完全二叉树", "authority": "STANDARD", "confidence": 0.95 }
+      ]
+    },
+    {
+      "id": "0f1e2d3c4b5a6978",
+      "text": "For each node 𝑥 in a binary heap, the key of 𝑥 is at most the keys of its children.",
+      "role": "DEFINITION",
+      "bindings": [
+        { "term_id": "t_19", "source": "binary heap", "start": 22, "end": 33, "translation": "二叉堆", "authority": "STANDARD", "confidence": 0.93 },
+        { "term_id": "t_21", "source": "key", "start": 39, "end": 42, "translation": "键", "authority": "MODEL", "confidence": 0.55 }
+      ]
+    },
+    {
+      "id": "9a8b7c6d5e4f3021",
+      "text": "MOCK_CONTENT_BLOCKED: this segment makes the mock emit a segment error.",
+      "role": "BODY",
+      "bindings": []
+    }
+  ]
+}

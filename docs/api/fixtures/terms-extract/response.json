@@ -1,0 +1,61 @@
+{
+  "terms": [
+    {
+      "lemma": "binary heap",
+      "occurrences": [
+        { "segment_id": "a1b2c3d4e5f60718", "start": 2, "end": 13, "surface": "binary heap" },
+        { "segment_id": "0f1e2d3c4b5a6978", "start": 22, "end": 33, "surface": "binary heap" }
+      ],
+      "senses": [
+        {
+          "subject_tag": "ds",
+          "translation": "二叉堆",
+          "gloss": "满足堆序性质的完全二叉树，常用于实现优先队列",
+          "authority": "STANDARD"
+        }
+      ],
+      "chosen_sense_index": 0,
+      "confidence": 0.93
+    },
+    {
+      "lemma": "complete binary tree",
+      "occurrences": [
+        { "segment_id": "a1b2c3d4e5f60718", "start": 19, "end": 39, "surface": "complete binary tree" }
+      ],
+      "senses": [
+        {
+          "subject_tag": "ds",
+          "translation": "完全二叉树",
+          "gloss": "除最后一层外每层都填满、最后一层的结点靠左排列的二叉树",
+          "authority": "STANDARD"
+        }
+      ],
+      "chosen_sense_index": 0,
+      "confidence": 0.95
+    },
+    {
+      "lemma": "key",
+      "occurrences": [
+        { "segment_id": "0f1e2d3c4b5a6978", "start": 39, "end": 42, "surface": "key" }
+      ],
+      "senses": [
+        {
+          "subject_tag": "ds",
+          "translation": "键",
+          "gloss": "结点上用于比较和排序的值",
+          "authority": "MODEL"
+        },
+        {
+          "subject_tag": "crypto",
+          "translation": "密钥",
+          "gloss": "加密和解密时使用的秘密参数",
+          "authority": "MODEL"
+        }
+      ],
+      "chosen_sense_index": 0,
+      "confidence": 0.55
+    }
+  ],
+  "model_id": "mock",
+  "prompt_version": "extract.mock"
+}
