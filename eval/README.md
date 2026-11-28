@@ -7,7 +7,7 @@
 | 路径 | 内容 |
 |---|---|
 | `benchmark/` | **测试集**：只用来测，不能用来调提示词（见下方"纪律"） |
-| `dev/` | 开发集：调提示词只用这里的数据（尚未建立） |
+| `dev/` | **开发集**：调提示词只用这里的数据（`dev/terms.jsonl`，格式与 benchmark 相同） |
 | `baselines/` | 基线成绩，`latest.json` 是当前要对比的基线（尚未建立） |
 | `reports/` | 评测报告输出目录，已被 git 忽略 |
 | `tests/` | `scripts/run-eval.py` 的测试和样例数据（样例不是基准集） |
@@ -25,7 +25,7 @@ JSONL：每行一个 JSON 对象，代表一条"带上下文的术语"。UTF-8 �
 | `id` | 字符串 | 是 | 全文件唯一。建议 `<课程缩写>-<四位序号>`，如 `os-0001`、`la-0001` |
 | `term` | 字符串 | 是 | 原文术语，按原文大小写书写 |
 | `context` | 字符串 | 是 | 术语出现的原文句子或短段落，模型据此判断词义 |
-| `accepted` | 字符串列表 | 是 | 在**这条语境下**可接受的中文译法，至少一项；两名标注者都认可的才放进来，分歧由仲裁决定 |
+| `accepted` | 字符串列表 | 是 | 在**这条语境下**可接受的中文译法，至少一项；两名标注者都给出的才放进来，分歧由仲裁决定（认定方式见下方"标注规则"） |
 | `course` | 字符串 | 否 | 课程，如 `操作系统`、`数据结构`、`计算机组成`、`线性代数`、`机器学习` |
 | `tags` | 字符串列表 | 否 | 标签。`ambiguous` 表示跨学科歧义术语（如 *kernel*、*page*、*moment*） |
 
@@ -40,6 +40,35 @@ JSONL：每行一个 JSON 对象，代表一条"带上下文的术语"。UTF-8 �
 3. 英文字母不区分大小写。
 
 只"包含"正确译法不算对，比如 `哈希表结构` 不等于 `哈希表`。空输出算错。
+
+## 标注规则（T-08，第一版：benchmark 50 条 + dev 20 条）
+
+**教材来源**：*Open Data Structures (in Java)*，Edition 0.1G，Creative Commons Attribution 许可（书中未注明版本），opendatastructures.org。`context` 只取原文中含术语的一整句（≤ 200 字符），不含代码、引用编号和人名。课程全部为 `数据结构`。PDF 文本抽取会丢掉上下标和行尾断开的连字符，这些按原书补回：上下标用 TeX 记法（如 `L_0`、`L_{r−1}`、`n^2`、`n/2^i`），连字符照原文（如 `B-tree`）。
+
+**候选与分组**（标注之前完成）：
+
+1. 用 DeepSeek（经 `backend/app/llm/gateway.py`，返回的模型 ID 为 `deepseek-flash`）从正文中按章随机取段，只抽英文术语和原句，**不要译法**；原句必须能在原文中原样找到，否则丢弃。跳过前言、代码和各章 "Discussion and Exercises"。
+2. 术语按规范化形式合并（NFKC、连字符视为空格、小写、简单单复数归一）；一个术语是另一个的连续子词组（如 `height` 与 `height of the tree`）时并成一组。
+3. 用种子 `20261128` 打乱各组，**整组**依次填入 benchmark 50 / dev 20 / 备用 10，所以同一术语组不会同时出现在 benchmark 和 dev；id `ds-0001`…`ds-0080` 在分组后打乱编号，看不出所属集合。
+
+**`accepted` 的认定**（2026-11-28 本人决定；一人开发，标注者不是翻译方向的领域专家）：
+
+1. 两个**非 DeepSeek** 模型各自独立标注，互相看不到答案：Claude（`claude-opus-5-5`，agent 会话内）与 GPT（ChatGPT 网页，GPT-6.2 Astra，极高推理档）。DeepSeek 只用于抽候选，不参与标注，因为它是 T-09 的被测模型。
+2. `accepted` **只收两边都给出的译法**（按上面的规范化比较）。中英混排的译法同时收一个去掉中英之间空格的写法（判对规则不去这种空格），如 `FIFO 队列` 与 `FIFO队列`。
+3. 至少一方标"低把握"的 15 条，加上从两边一致的条目中随机抽查的 10 条（种子同上），逐条在**术语在线**（全国科学技术名词审定委员会）查证：查到审定名的以审定名为依据；查不到审定名、且两个模型都没把握或中文没有统一译名的弃用，从备用按 id 顺序补位（补位不能与另一集合的术语组冲突）。
+4. 本版结果：查证 25 条（按唯一 id 计），其中 3 条整词对上审定名（`binary search tree` 两条 = 二叉查找树，`Stack` = 栈）；4 条只对上相近词条或组成词（`leaf` ← leaf node = 叶节点，`FIFO queue` ← first in first out = 先进先出，`random permutation` ← permutation = 排列，`binary trie` ← trie = 检索树，又称字典树），这 4 条的 `accepted` 仍以两边一致为准；`Stack` 按审定名补收 `栈`。弃用 7 条（`credit scheme`、`run of length k`、`credit invariant`、`splice`、`backing array`、`jump pointer`，以及备用中的 `right-flip`），benchmark 由备用补入 6 条。
+5. Codex 第 1 轮审查后：`uniformly at random`（ds-0019）的 context 从冒号后起句，完整原句含 "Lemma 5.3" 交叉引用，书中另一处同词句子在习题里，按第 3 条弃用，由备用按 id 顺序补入 `left-leaning property`（ds-0069，两边一致）。合计弃用 8 条、补位 7 条。
+
+**已知局限**：
+
+- 两个标注模型都是大模型，可能在同一处一起出错；只有查证过的 25 条经过术语在线查证和本人仲裁，其余 `accepted` 的依据是"两个模型一致"。
+- 候选由 DeepSeek 抽取，模型认得的术语更容易入选，T-09 评测 DeepSeek 时成绩可能偏高。
+- `accepted` 只收两边一致的译法，常见同义说法可能漏收（模型答对也会被判错）。T-09 复核新增失败项时，确认是漏收的，查证后在单独的 PR 里补进 `accepted` 并写明依据（本人 2026-11-28 确认）。补标前冻结版的原始成绩照常保留，补标后用同一批预测另算新版成绩，两个成绩都对照 85% 门槛。
+- 只有一门课、一本教材；`tags` 本版未标注。
+- 按条计分：同一术语组的多条（benchmark 中 `amortized analysis`、`heap property`、`parent pointers`、`data structure`、`binary search tree` 各两条）各算一分，同一个错误会被计两次。
+- 有 2 条（`Stack`、`Treap`）的 `accepted` 含英文原词，模型原样输出英文也算对，即 benchmark 的 2/50（4 个百分点）不考翻译。
+
+标注用的中间文件（候选池、两份模型答案、仲裁清单）不入库，查证结果和每条取舍的依据记在 T-08 的 PR 里。
 
 ## 基线格式：`baselines/*.json`
 
@@ -81,7 +110,7 @@ uv run scripts/run-eval.py --suite terms --model fake \
   --predictions eval/tests/fixtures/fake-predictions.sample.jsonl \
   --baseline eval/tests/fixtures/baseline.sample.json --report eval/reports/terms.md
 
-# 真基准集（T-08 标注完成后）：默认读 eval/benchmark/terms.jsonl
+# 真基准集：默认读 eval/benchmark/terms.jsonl
 uv run scripts/run-eval.py --suite terms --model <模型> \
   --baseline eval/baselines/latest.json --report eval/reports/terms.md
 
