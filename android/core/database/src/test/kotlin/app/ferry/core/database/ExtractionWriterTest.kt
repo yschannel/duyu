@@ -1,5 +1,6 @@
 package app.ferry.core.database
 
+import app.ferry.core.model.Authority
 import app.ferry.core.model.ExtractedTerm
 import app.ferry.core.model.TermBinding
 import app.ferry.core.model.TermOccurrence
@@ -120,6 +121,17 @@ class ExtractionWriterTest : ExtractionTestBase() {
         }
         writer.submit(batch(listOf(ids[1]), forms))
         assertEquals(listOf("binary heap", "Binary Heaps"), term()!!.surfaceForms)
+    }
+
+    /** 抽取结果按唯一键复用本课已有的 PERSONAL 义项（纠错建的），不改它的 authority，也不新建一份。 */
+    @Test
+    fun existingPersonalSenseIsReusedAsIs() = runTest {
+        writer.submit(batch(listOf(ids[0]), heap(ids[0])))
+        correct("堆一", seq = 1)
+        writer.submit(batch(listOf(ids[1]), heap(ids[1], chosen = "堆一", senses = listOf("二叉堆", "堆一"))))
+        val personal = term()!!.senses.filter { it.translation == "堆一" }
+        assertEquals(listOf(Authority.PERSONAL), personal.map { it.authority })
+        assertEquals(listOf(personal.single().id to 1f), bindings(ids[1]).map { it.senseId to it.confidence })
     }
 
     @Test

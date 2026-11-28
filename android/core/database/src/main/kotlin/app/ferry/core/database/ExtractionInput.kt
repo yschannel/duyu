@@ -2,8 +2,16 @@ package app.ferry.core.database
 
 import app.ferry.core.database.entity.requireConfidence
 import app.ferry.core.database.entity.requireRange
+import app.ferry.core.model.Authority
 import app.ferry.core.model.TermExtractionBatch
 import app.ferry.core.model.lemmaKey
+
+/**
+ * 抽取只会给出这两种来源（backend-api.md 第 2 节：先查种子词库 STANDARD，没有才由模型给 MODEL）。
+ * PERSONAL 只由用户纠错产生（data-model.md 第 5 节第 1 步），优先级最高，不能由模型输出冒充；
+ * 本课已有的 PERSONAL / COURSE 义项仍按唯一键正常复用，复用时不改它的 authority。
+ */
+private val EXTRACTED_AUTHORITIES = setOf(Authority.STANDARD, Authority.MODEL)
 
 /**
  * 开事务之前就能判断的输入检查（只看这一批本身，不看数据库）；不满足就抛 [IllegalArgumentException]，什么都不写。
@@ -17,6 +25,9 @@ internal fun requireValidBatch(batch: TermExtractionBatch) {
         require(term.chosenSenseIndex in term.senses.indices) { "chosen sense index out of range" }
         val keys = term.senses.map { it.subjectTag to it.translation }
         require(keys.toSet().size == keys.size) { "senses of one term must have distinct (subjectTag, translation)" }
+        require(term.senses.all { it.authority in EXTRACTED_AUTHORITIES }) {
+            "extracted senses must be STANDARD or MODEL"
+        }
         requireConfidence(term.confidence, "extracted confidence")
         for (o in term.occurrences) {
             require(o.segmentId in inBatch) { "occurrence segment is not part of the batch" }

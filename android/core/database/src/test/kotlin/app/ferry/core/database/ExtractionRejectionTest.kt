@@ -2,6 +2,7 @@ package app.ferry.core.database
 
 import android.database.sqlite.SQLiteConstraintException
 import app.ferry.core.database.mapping.toEntity
+import app.ferry.core.model.Authority
 import app.ferry.core.model.ExtractedTerm
 import app.ferry.core.model.TermBinding
 import app.ferry.core.model.TermExtractionBatch
@@ -23,6 +24,8 @@ class ExtractionRejectionTest : ExtractionTestBase() {
 
     private fun occ(segmentId: String, start: Int, end: Int, surface: String) =
         ExtractedTerm("t", listOf(TermOccurrence(segmentId, start, end, surface)), listOf(sense("译")), 0, 0.9f)
+
+    private fun ExtractedTerm.withAuthority(a: Authority) = copy(senses = senses.map { it.copy(authority = a) })
 
     /** 段落原文 "𝑥 heap"：UTF-16 长度 7，码点只有 6 个。 */
     private fun mathSegment() = exec("UPDATE segment SET text = '$x heap' WHERE id = '${ids[0]}'")
@@ -61,7 +64,10 @@ class ExtractionRejectionTest : ExtractionTestBase() {
             "义项唯一键重复" to batch(ids.take(2), heap(ids[1], senses = listOf("二叉堆", "二叉堆"))),
             "置信度大于 1" to batch(ids.take(2), good.copy(confidence = 1.5f)),
             "置信度 NaN" to batch(ids.take(2), good.copy(confidence = Float.NaN)),
-            "lemma 为空白" to batch(ids.take(2), good.copy(lemma = " ${Char(0xA0)} "))
+            "lemma 为空白" to batch(ids.take(2), good.copy(lemma = " ${Char(0xA0)} ")),
+            // backend-api.md 第 2 节：抽取只给 STANDARD（种子词库）或 MODEL；PERSONAL 只由用户纠错产生
+            "义项 authority 为 PERSONAL" to batch(ids.take(2), good.withAuthority(Authority.PERSONAL)),
+            "义项 authority 为 COURSE" to batch(ids.take(2), good.withAuthority(Authority.COURSE))
         )
         val before = snapshot()
         for ((name, b) in bad) {
