@@ -56,7 +56,7 @@ JSONL：每行一个 JSON 对象，代表一条"带上下文的术语"。UTF-8 �
 1. 两个**非 DeepSeek** 模型各自独立标注，互相看不到答案：Claude（`claude-opus-5-5`，agent 会话内）与 GPT（ChatGPT 网页，GPT-6.2 Astra，极高推理档）。DeepSeek 只用于抽候选，不参与标注，因为它是 T-09 的被测模型。
 2. `accepted` **只收两边都给出的译法**（按上面的规范化比较）。中英混排的译法同时收一个去掉中英之间空格的写法（判对规则不去这种空格），如 `FIFO 队列` 与 `FIFO队列`。
 3. 至少一方标"低把握"的 15 条，加上从两边一致的条目中随机抽查的 10 条（种子同上），逐条在**术语在线**（全国科学技术名词审定委员会）查证：查到审定名的以审定名为依据；查不到审定名、且两个模型都没把握或中文没有统一译名的弃用，从备用按 id 顺序补位（补位不能与另一集合的术语组冲突）。
-4. 本版结果：查证 25 条（按唯一 id 计），其中 6 条整词对上审定名（`binary search tree` 两条 = 二叉查找树，`leaf` = 叶节点，`FIFO queue` = 先进先出，`random permutation` = 排列，`Stack` = 栈），`binary trie` 只对上组成词 `trie`（检索树，又称字典树），不计入；`Stack` 按审定名补收 `栈`。弃用 7 条（`credit scheme`、`run of length k`、`credit invariant`、`splice`、`backing array`、`jump pointer`，以及备用中的 `right-flip`），benchmark 由备用补入 6 条。
+4. 本版结果：查证 25 条（按唯一 id 计），其中 3 条整词对上审定名（`binary search tree` 两条 = 二叉查找树，`Stack` = 栈）；4 条只对上相近词条或组成词（`leaf` ← leaf node = 叶节点，`FIFO queue` ← first in first out = 先进先出，`random permutation` ← permutation = 排列，`binary trie` ← trie = 检索树，又称字典树），这 4 条的 `accepted` 仍以两边一致为准；`Stack` 按审定名补收 `栈`。弃用 7 条（`credit scheme`、`run of length k`、`credit invariant`、`splice`、`backing array`、`jump pointer`，以及备用中的 `right-flip`），benchmark 由备用补入 6 条。
 5. Codex 第 1 轮审查后：`uniformly at random`（ds-0019）的 context 从冒号后起句，完整原句含 "Lemma 5.3" 交叉引用，书中另一处同词句子在习题里，按第 3 条弃用，由备用按 id 顺序补入 `left-leaning property`（ds-0069，两边一致）。合计弃用 8 条、补位 7 条。
 
 **已知局限**：
