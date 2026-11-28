@@ -36,12 +36,27 @@ interface DocumentDao {
 }
 
 @Dao
-interface SegmentDao {
+abstract class SegmentDao {
     @Insert
-    suspend fun insertAll(segments: List<SegmentEntity>)
+    abstract suspend fun insertAll(segments: List<SegmentEntity>)
 
     @Query("SELECT * FROM segment WHERE docId = :docId ORDER BY readingOrder")
-    suspend fun getByDocument(docId: String): List<SegmentEntity>
+    abstract suspend fun getByDocument(docId: String): List<SegmentEntity>
+
+    /** 尚未抽取术语的段落，按阅读顺序（data-model.md 第 6 节"导入的提交单元"第 3、4 步）。 */
+    @Query("SELECT * FROM segment WHERE docId = :docId AND termsExtractedAt IS NULL ORDER BY readingOrder")
+    abstract suspend fun getPendingByDocument(docId: String): List<SegmentEntity>
+
+    /** [ids] 里属于课程 [courseId] 的段落（经 document.courseId）；不存在或属于别的课的不返回。 */
+    @Query(
+        "SELECT segment.* FROM segment JOIN document ON segment.docId = document.id " +
+            "WHERE document.courseId = :courseId AND segment.id IN (:ids)"
+    )
+    abstract suspend fun getInCourse(courseId: String, ids: List<String>): List<SegmentEntity>
+
+    /** 只由抽取写入类调用：和绑定同一个事务里标为已抽取，只改仍未抽取的段落。 */
+    @Query("UPDATE segment SET termsExtractedAt = :at WHERE id IN (:ids) AND termsExtractedAt IS NULL")
+    internal abstract suspend fun markExtracted(ids: List<String>, at: Long): Int
 }
 
 @Dao

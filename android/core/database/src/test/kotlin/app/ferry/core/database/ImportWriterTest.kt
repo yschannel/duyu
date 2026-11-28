@@ -3,6 +3,10 @@ package app.ferry.core.database
 import app.ferry.core.database.mapping.toEntity
 import app.ferry.core.database.mapping.toModel
 import app.ferry.core.model.BBox
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -105,5 +109,20 @@ class ImportWriterTest : DbTest() {
         }
         assertEquals(ImportResult.Created(doc.id), writer.importDocument(doc, segments))
         assertEquals(segments, db.segmentDao().getByDocument(doc.id).map { it.toModel() })
+    }
+
+    /** issue #30 评论第 2 条：两个协程同时导入同一个业务唯一键，只有一次真正写入。 */
+    @Test
+    fun concurrentImportsOfTheSameKeyCreateOnce() = runBlocking {
+        val other = doc.copy(id = "d-concurrent")
+        val inputs = listOf(doc to segments, other to segments.indices.map { Fixtures.segment(it, other.id, "b") })
+        val results = inputs.map { (d, s) -> async(Dispatchers.Default) { writer.importDocument(d, s) } }.awaitAll()
+        val created = results.filterIsInstance<ImportResult.Created>()
+        assertEquals(1, created.size)
+        assertEquals(listOf(ImportResult.Existing(created.single().docId)), results - created.toSet())
+        assertEquals(1L, count("document"))
+        assertEquals(segments.size.toLong(), count("segment"))
+        // 留下的是赢家那一份完整的段落
+        assertEquals(segments.size, db.segmentDao().getByDocument(created.single().docId).size)
     }
 }
