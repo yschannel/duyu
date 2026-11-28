@@ -1,5 +1,5 @@
 {"id": "ds-0001", "term": "biased coin", "context": "At this point, it tosses a biased coin that comes up as heads with probability 1/w and as tails with probability 1 − 1/w.", "course": "数据结构", "accepted": ["有偏硬币"]}
-{"id": "ds-0002", "term": "skiplist", "context": "Conceptually, a skiplist is a sequence of singly-linked lists L0, . . . , Lh.", "course": "数据结构", "accepted": ["跳表", "跳跃表"]}
+{"id": "ds-0002", "term": "skiplist", "context": "Conceptually, a skiplist is a sequence of singly-linked lists L_0, . . . , L_h.", "course": "数据结构", "accepted": ["跳表", "跳跃表"]}
 {"id": "ds-0005", "term": "sentinel", "context": "At the head of every list is a special node, called the sentinel, that acts as a dummy node for the list.", "course": "数据结构", "accepted": ["哨兵", "哨兵节点", "哨兵结点"]}
 {"id": "ds-0006", "term": "cycle", "context": "This implies that there is a path, P , from i to j in the depth-first-search tree, and the edge (j, i) implies that P is also a cycle.", "course": "数据结构", "accepted": ["环", "回路", "圈"]}
 {"id": "ds-0007", "term": "heap property", "context": "To do this, it needs to perform rotations in order to maintain the heap property.", "course": "数据结构", "accepted": ["堆性质", "堆序性质"]}
@@ -10,9 +10,8 @@
 {"id": "ds-0015", "term": "divide and conquer", "context": "The quicksort algorithm is another classic divide and conquer algorithm.", "course": "数据结构", "accepted": ["分治", "分治法"]}
 {"id": "ds-0016", "term": "double-black", "context": "If u is double-black, then removeFixup(u) performs a series of rotations and recolouring operations that move the double-black node up the tree until it can be eliminated.", "course": "数据结构", "accepted": ["双黑", "双重黑色", "双黑色"]}
 {"id": "ds-0017", "term": "split operation", "context": "Each split operation occurs because a key is added to a node, u, that already contains 2B−1 keys.", "course": "数据结构", "accepted": ["分裂操作"]}
-{"id": "ds-0019", "term": "uniformly at random", "context": "If z is chosen uniformly at random from S, then zt is uniformly distributed over S.", "course": "数据结构", "accepted": ["均匀随机地"]}
 {"id": "ds-0020", "term": "wasted space", "context": "We call all such space wasted space.", "course": "数据结构", "accepted": ["浪费的空间"]}
-{"id": "ds-0021", "term": "dense", "context": "In particular, when the graph G is dense, i.e., it has close to n2 edges, then a memory usage of n2 may be acceptable.", "course": "数据结构", "accepted": ["稠密", "稠密的"]}
+{"id": "ds-0021", "term": "dense", "context": "In particular, when the graph G is dense, i.e., it has close to n^2 edges, then a memory usage of n^2 may be acceptable.", "course": "数据结构", "accepted": ["稠密", "稠密的"]}
 {"id": "ds-0022", "term": "binary trie", "context": "Since the leaves in a binary trie have no children, the pointers are used to string the leaves together into a doubly-linked list.", "course": "数据结构", "accepted": ["二进制字典树", "二叉字典树", "二进制 Trie", "二进制Trie"]}
 {"id": "ds-0023", "term": "scapegoat", "context": "To fix u, we walk from u back up to the root looking for a scapegoat, w.", "course": "数据结构", "accepted": ["替罪羊", "替罪羊节点", "替罪羊结点"]}
 {"id": "ds-0024", "term": "data structure", "context": "The most common such variable is the variable n that, without exception, always refers to the number of items currently stored in the data structure.", "course": "数据结构", "accepted": ["数据结构"]}
@@ -20,7 +19,7 @@
 {"id": "ds-0027", "term": "split", "context": "When a split occurs, it is because a node with four children becomes two nodes, with two and three children.", "course": "数据结构", "accepted": ["分裂"]}
 {"id": "ds-0028", "term": "unbalanced", "context": "The problem with the BinarySearchTree structure is that it can become unbalanced.", "course": "数据结构", "accepted": ["不平衡", "不平衡的", "失衡"]}
 {"id": "ds-0029", "term": "iteration", "context": "Each iteration of removeFixup(u) takes constant time.", "course": "数据结构", "accepted": ["迭代"]}
-{"id": "ds-0030", "term": "parent pointers", "context": "This is why it is important that the nodes of a Btree do not maintain parent pointers.", "course": "数据结构", "accepted": ["父指针", "父节点指针", "父结点指针"]}
+{"id": "ds-0030", "term": "parent pointers", "context": "This is why it is important that the nodes of a B-tree do not maintain parent pointers.", "course": "数据结构", "accepted": ["父指针", "父节点指针", "父结点指针"]}
 {"id": "ds-0033", "term": "binary search trees", "context": "There are a number of ways of avoiding unbalanced binary search trees, all of which lead to data structures that have O(log n) time operations.", "course": "数据结构", "accepted": ["二叉搜索树", "二叉查找树", "二叉排序树"]}
 {"id": "ds-0034", "term": "FIFO queue", "context": "An SLList can also implement the FIFO queue operations add(x) and remove() in constant time.", "course": "数据结构", "accepted": ["FIFO 队列", "先进先出队列", "FIFO队列"]}
 {"id": "ds-0035", "term": "Treap", "context": "A Treap implements the SSet interface.", "course": "数据结构", "accepted": ["Treap"]}
@@ -33,10 +32,10 @@
 {"id": "ds-0044", "term": "random sample", "context": "More concretely, a YFastTrie contains an XFastTrie, xft, that contains a random sample of the data, where each element appears in the sample independently with probability 1/w.", "course": "数据结构", "accepted": ["随机样本"]}
 {"id": "ds-0046", "term": "hash tables", "context": "The hash tables discussed in the previous section are used to associate data with integer keys consisting of w bits.", "course": "数据结构", "accepted": ["散列表", "哈希表"]}
 {"id": "ds-0047", "term": "comparison-based sorting algorithms", "context": "We have now seen three comparison-based sorting algorithms that each run in O(n log n) time.", "course": "数据结构", "accepted": ["基于比较的排序算法", "比较排序算法"]}
-{"id": "ds-0049", "term": "subproblem", "context": "For each subproblem of size n/2i, the time spent merging and copying data is O(n/2i).", "course": "数据结构", "accepted": ["子问题"]}
+{"id": "ds-0049", "term": "subproblem", "context": "For each subproblem of size n/2^i, the time spent merging and copying data is O(n/2^i).", "course": "数据结构", "accepted": ["子问题"]}
 {"id": "ds-0050", "term": "Stack", "context": "An SLList can efficiently implement the Stack operations push() and pop() by adding and removing elements at the head of the sequence.", "course": "数据结构", "accepted": ["Stack", "栈"]}
 {"id": "ds-0052", "term": "amortized analysis", "context": "In this section we analyze this cost using a technique known as amortized analysis.", "course": "数据结构", "accepted": ["摊还分析", "均摊分析", "平摊分析"]}
-{"id": "ds-0053", "term": "scapegoat nodes", "context": "The cost of calls to size(u) when searching for scapegoat nodes, and the cost of calls to rebuild(w) when we find a scapegoat w.", "course": "数据结构", "accepted": ["替罪羊节点", "替罪羊结点"]}
+{"id": "ds-0053", "term": "scapegoat nodes", "context": "There are two parts: The cost of calls to size(u) when searching for scapegoat nodes, and the cost of calls to rebuild(w) when we find a scapegoat w.", "course": "数据结构", "accepted": ["替罪羊节点", "替罪羊结点"]}
 {"id": "ds-0054", "term": "amortized analysis", "context": "We will account for the cost of finding the scapegoat and rebuilding using amortized analysis in the next section.", "course": "数据结构", "accepted": ["摊还分析", "均摊分析", "平摊分析"]}
 {"id": "ds-0060", "term": "block size", "context": "More precisely, an SEList is parameterized by a block size b.", "course": "数据结构", "accepted": ["块大小"]}
 {"id": "ds-0062", "term": "heap property", "context": "At this point, all that remains is to ensure that we maintain the heap property.", "course": "数据结构", "accepted": ["堆性质", "堆序性质"]}
@@ -45,6 +44,7 @@
 {"id": "ds-0066", "term": "leaf", "context": "If u is a leaf, then we can just detach u from its parent.", "course": "数据结构", "accepted": ["叶子", "叶节点", "叶结点", "叶子节点", "叶子结点"]}
 {"id": "ds-0067", "term": "potential method", "context": "We will use the potential method of amortized analysis.", "course": "数据结构", "accepted": ["势能法", "势函数法"]}
 {"id": "ds-0068", "term": "entropy", "context": "A basic fact about the entropy of a distribution over n + 1 elements is that it does not exceed log(n + 1), which proves the lemma.", "course": "数据结构", "accepted": ["熵"]}
+{"id": "ds-0069", "term": "left-leaning property", "context": "If w was red, then it is replaced by a black node u, which may violate the left-leaning property at u.parent.", "course": "数据结构", "accepted": ["左倾性质"]}
 {"id": "ds-0074", "term": "external memory accesses", "context": "This would increase the number of external memory accesses from 3 to B + 4 and would make B-trees much less efficient for large values of B.", "course": "数据结构", "accepted": ["外存访问", "外部存储器访问"]}
 {"id": "ds-0076", "term": "splitting nodes", "context": "In a B-tree, this is done by splitting nodes.", "course": "数据结构", "accepted": ["分裂节点", "分裂结点", "节点分裂", "结点分裂"]}
 {"id": "ds-0077", "term": "worst-case time", "context": "A RedBlackTree implements the SSet interface and supports the operations add(x), remove(x), and find(x) in O(log n) worst-case time per operation.", "course": "数据结构", "accepted": ["最坏情况时间", "最坏时间"]}
