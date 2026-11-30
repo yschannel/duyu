@@ -125,8 +125,10 @@ def _discard_stdout() -> None:
     不改接的话那次刷新也失败，Python 会把退出码改成 120，盖掉本脚本的退出码 2。"""
     with contextlib.suppress(OSError, ValueError):
         devnull = os.open(os.devnull, os.O_WRONLY)
-        os.dup2(devnull, sys.stdout.fileno())
-        os.close(devnull)
+        try:
+            os.dup2(devnull, sys.stdout.fileno())
+        finally:
+            os.close(devnull)
 
 
 def main(argv: list[str] | None = None) -> int:
