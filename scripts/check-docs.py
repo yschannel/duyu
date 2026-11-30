@@ -17,12 +17,13 @@ ROOT = Path(__file__).resolve().parent.parent
 ROOT_AGENTS_LIMIT = 200
 SUB_AGENTS_LIMIT = 40
 RECORD_LIMITS = {"docs/memory/lessons.md": 20}
-# status：docs/memory/status/ 下每个 PR 一个文件、一行记录；status.md 只放阶段与摘要，不能有表格行
+# status：docs/memory/status/ 下每个 PR 一个文件、一行记录；status.md 只放阶段与摘要（白名单）
 STATUS_PATH = "docs/memory/status.md"
 STATUS_DIR = "docs/memory/status/"
 STATUS_LIMIT = 30
-# 只认 ASCII：\d 会匹配全角数字，所以写成 [0-9]
-STATUS_NAME = re.compile(r"^([0-9]{4}-[0-9]{2}-[0-9]{2})-[a-z0-9][a-z0-9-]*\.md$")
+STATUS_MD_ALLOWED = ("#", ">", "**")  # status.md 每行只能是空行或以这些开头
+# 只认 ASCII：\d 会匹配全角数字，所以写成 [0-9]；主题是分支名换出来的，可以以连字符开头
+STATUS_NAME = re.compile(r"^([0-9]{4}-[0-9]{2}-[0-9]{2})-[a-z0-9-]+\.md$")
 STATUS_ROW = re.compile(r"^\|\s*([0-9]{4}-[0-9]{2}-[0-9]{2})\s*\|.*\|$")
 UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 INDEX_PATH = "docs/INDEX.md"
@@ -59,9 +60,9 @@ def _status_files(files: list[str]) -> list[str]:
     return [p for p in files if p.startswith(STATUS_DIR) and Path(p).name != ".gitkeep"]
 
 
-def status_record_count(status_md: str, files: list[str]) -> int:
-    """status.md 表格里的记录数 + status 目录下的记录文件数。"""
-    return table_records(status_md) + len(_status_files(files))
+def status_record_count(files: list[str]) -> int:
+    """status 目录下的记录文件数（status.md 里不允许有记录）。"""
+    return len(_status_files(files))
 
 
 def status_file_errors(path: str, text: str) -> list[str]:
@@ -87,18 +88,24 @@ def status_file_errors(path: str, text: str) -> list[str]:
 
 
 def status_md_errors(status_md: str) -> list[str]:
-    """status.md 只放阶段、下一个节点和阶段摘要，不能有任何表格行。"""
-    if any(line.lstrip().startswith("|") for line in status_md.splitlines()):
-        return [f"{STATUS_PATH} 里不能有表格行：每条记录写成 {STATUS_DIR} 下的单独文件"]
+    """status.md 只放阶段、下一个节点和阶段摘要：每行只能是空行、# 标题、> 引用或 ** 开头的说明。"""
+    bad = [
+        i for i, line in enumerate(status_md.splitlines(), 1)
+        if line.strip() and not line.startswith(STATUS_MD_ALLOWED)
+    ]
+    if bad:
+        return [
+            f"{STATUS_PATH} 第 {', '.join(map(str, bad))} 行不是空行、# 标题、> 引用或 ** 开头的阶段说明："
+            f"记录要写成 {STATUS_DIR} 下的单独文件"
+        ]
     return []
 
 
 def check_status(errors: list[str], files: list[str]) -> None:
     for path in _status_files(files):
         errors.extend(status_file_errors(path, read_text(path) or ""))
-    status_md = read_text(STATUS_PATH) or ""
-    errors.extend(status_md_errors(status_md))
-    count = status_record_count(status_md, files)
+    errors.extend(status_md_errors(read_text(STATUS_PATH) or ""))
+    count = status_record_count(files)
     if count > STATUS_LIMIT:
         errors.append(f"status 记录共 {count} 条，超过 {STATUS_LIMIT} 条，需要做记忆修剪（压缩成阶段摘要）")
 

@@ -37,6 +37,8 @@ class StatusFileTest(unittest.TestCase):
         ("文件名用全角数字", "２０２６-11-30-wide.md", ROW.replace("2026", "２０２６") + NL, False),
         ("行内日期用全角数字", "2026-11-30-wide.md", ROW.replace("2026", "２０２６") + NL, False),
         ("文件名有点和下划线", "2026-11-30-docs-status_fix.v2.md", ROW + NL, False),
+        ("分支名换名后点和下划线变连字符", "2026-11-30-docs-status-fix-v2.md", ROW + NL, True),
+        ("分支名以下划线开头换名后以连字符开头", "2026-11-30--docs-fix.md", ROW + NL, True),
         ("不是 .md", "2026-11-30-t-09b.txt", ROW + NL, False),
         ("空文件", "2026-11-30-t-09b.md", NL, False),
         ("两行记录", "2026-11-30-t-09b.md", ROW + NL + ROW + NL, False),
@@ -59,27 +61,33 @@ class StatusFileTest(unittest.TestCase):
 
 
 class StatusCountTest(unittest.TestCase):
-    TABLE = "# 当前状态\n\n| 日期 | issue | 状态 | 备注 |\n|---|---|---|---|\n" + (ROW + NL) * 3
-
-    def test_counts_table_rows_and_files(self) -> None:
+    def test_counts_record_files_only(self) -> None:
         files = [DIR + "2026-11-30-a.md", DIR + "2026-12-01-b.md", DIR + ".gitkeep", "docs/other.md"]
-        self.assertEqual(check_docs.status_record_count(self.TABLE, files), 5)
+        self.assertEqual(check_docs.status_record_count(files), 2)
 
     def test_empty_directory(self) -> None:
-        self.assertEqual(check_docs.status_record_count(self.TABLE, [DIR + ".gitkeep"]), 3)
+        self.assertEqual(check_docs.status_record_count([DIR + ".gitkeep"]), 0)
 
 
 class StatusMdTest(unittest.TestCase):
-    """status.md 只放阶段和摘要，不能有任何表格行（记录一律在 status 目录下）。"""
+    """status.md 白名单：每行只能是空行、# 标题、> 引用或 ** 开头的阶段说明。"""
 
-    def test_no_table_passes(self) -> None:
-        text = "# 当前状态\n\n**阶段**：第 2 周\n\n**上一阶段**：摘要\n"
+    def test_allowed_lines_pass(self) -> None:
+        text = "# 当前状态\n\n> 说明 | 里有竖线也行\n\n**阶段**：第 2 周\n\n**上一阶段**：摘要\n## 小节\n"
         self.assertEqual(check_docs.status_md_errors(text), [])
 
-    def test_any_table_row_fails(self) -> None:
-        for text in (ROW + NL, "| 日期 | issue |\n|---|---|\n", "  " + ROW + NL):
-            with self.subTest(text):
-                errors = check_docs.status_md_errors(text)
+    def test_other_lines_fail(self) -> None:
+        cases = [
+            ("带首尾竖线的表格行", ROW + NL),
+            ("没有首尾竖线的表格", "日期 | issue | 状态 | 备注\n---|---|---|---\n2026-11-30 | x | y | z\n"),
+            ("缩进的表格行", "  " + ROW + NL),
+            ("列表", "- 2026-11-30 T-09b 已实现\n"),
+            ("代码块", "```\n| a | b |\n```\n"),
+            ("普通段落", "2026-11-30 T-09b 已实现\n"),
+        ]
+        for name, text in cases:
+            with self.subTest(name):
+                errors = check_docs.status_md_errors("# 当前状态\n\n" + text)
                 self.assertTrue(errors)
                 self.assertTrue(any("docs/memory/status/" in e for e in errors))
 
