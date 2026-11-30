@@ -20,6 +20,7 @@ git ls-tree --name-only origin/main docs/checks/     # 取最新一份，再用 
 gh pr list --state open
 gh pr list --state merged --base main --limit 200 --json number,title,baseRefName
 gh issue list --state closed --limit 200 --json number,title,stateReason   # stateReason 返回大写的 COMPLETED
+gh issue list --state open --limit 200 --json number,title    # 主推荐已有开放 issue 就复用，不再新建
 ```
 
 **任务"已完成"的定义**：只看 GitHub 上的记录，不看 `status.md`（`status.md` 会在阶段结束时被压缩，不能当作完成的依据）。两类任务**各认各的证据，不能互相替代**：
@@ -66,4 +67,4 @@ PR 合并即视为人已验收，**不需要再开 PR 去 `status.md` 补"已验
 === 结束 ===
 ```
 
-然后附上主推荐的 **issue 草稿**（标题 + 正文，按 `.github/ISSUE_TEMPLATE/task.md`，普通任务写"计划可直接执行"），以及新会话的**开工提示词**。主推荐已经有对应的开放 issue 时（如 T-09b 的 #53），复用这个 issue：不再起草、不再新建，开工提示词直接带它的编号。人回复"放行"后，agent 用 `gh issue create` 建好 issue（标题以 `[T-xx]` 开头），并给出带 issue 编号的开工提示词。[人] 任务也建 issue，人验收后以 completed 关闭。
+然后附上主推荐的 **issue 草稿**（标题 + 正文，按 `.github/ISSUE_TEMPLATE/task.md`，普通任务写"计划可直接执行"），以及新会话的**开工提示词**。主推荐已经有对应的开放 issue 时（如 T-09b 的 #53），复用这个 issue：不再起草、不再新建，开工提示词直接带它的编号。主推荐**没有**对应的开放 issue 时，人回复"放行"后，agent 才用 `gh issue create` 建好 issue（标题以 `[T-xx]` 开头），并给出带 issue 编号的开工提示词。[人] 任务也建 issue，人验收后以 completed 关闭。

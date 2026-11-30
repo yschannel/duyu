@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,13 +39,13 @@ def human_tasks(schedule: str) -> set[str]:
     return tasks
 
 
-def check(title: str, body: str, human: set[str]) -> tuple[int, str]:
-    """返回（退出码, 说明）。"""
+def check(title: str, body: str, load_human: Callable[[], set[str]]) -> tuple[int, str]:
+    """返回（退出码, 说明）。标题像任务时才调用 load_human 读排期表；非任务 PR 不读文件。"""
     match = TITLE_TASK.match(title)
     if not match:
         return 0, "OK 不是 [T-xx] 任务的 PR，跳过"
     task = match.group(1)
-    if task not in human:
+    if task not in load_human():
         return 0, f"OK {task} 是 agent 任务，可以使用 Closes #"
     found = [m.group(0) for m in CLOSING.finditer(body)]
     if found:
@@ -60,7 +61,7 @@ def main() -> int:
         sys.stdout.reconfigure(errors="replace")
     title = os.environ.get("PR_TITLE", "")
     body = os.environ.get("PR_BODY", "") or ""
-    code, message = check(title, body, human_tasks(SCHEDULE.read_text(encoding="utf-8")))
+    code, message = check(title, body, lambda: human_tasks(SCHEDULE.read_text(encoding="utf-8")))
     print(message)
     return code
 
