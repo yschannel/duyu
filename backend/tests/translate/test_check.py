@@ -264,3 +264,24 @@ def test_same_or_partial_spans_are_not_nested(
     seg = segment(binding("binary heap", "二叉堆"), binding(second, "堆积"))
     result = check_terms(seg.bindings, ModelAnswer(translation, {}))
     assert [u.matched for u in result.usage] == want_matched
+
+
+@pytest.mark.parametrize(
+    ("translation", "want_matched"),
+    [
+        # Codex 第 5 轮阻塞：外层区间里「堆」只在「二叉堆」里，不能再算给内层 heap
+        ("二叉堆和堡垒", [True, True, False]),
+        ("二叉堆和堆", [True, True, True]),
+    ],
+    ids=["inner-inside-sibling", "inner-standalone"],
+)
+def test_nested_siblings_claim_inside_outer(translation: str, want_matched: list[bool]) -> None:
+    text = "binary heap and heap"
+    seg = segment(
+        binding(text, translation, text=text),
+        binding("binary heap", "二叉堆", text=text),
+        binding("heap", "堆", text=text, occurrence=1),
+        text=text,
+    )
+    result = check_terms(seg.bindings, ModelAnswer(translation, {3: "堡垒"}))
+    assert [u.matched for u in result.usage] == want_matched

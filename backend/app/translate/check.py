@@ -7,8 +7,9 @@
    用没被占的出现（「二叉堆」里的「堆」不算 heap）。同一译法被多个绑定要求时要出现相应次数，
    不够时这一组全部判为未匹配。
 2. 嵌套绑定（原文区间严格落在一个更长的绑定里，如 complete binary tree 里的 binary tree）：
-   外层必须已匹配、外层译法在译文里**只认领到一处**，且同一外层下要求同一译法的内层，在那一处
-   里出现的次数要够；否则这一组内层全部判为未匹配，不借用译文别处的出现（Codex 第 3、4 轮）。
+   外层必须已匹配、外层译法在译文里**只认领到一处**；在那一处里，同一外层下的各内层译法同样
+   按"长的先占位置"认领，同一译法的内层要认领到足够次数；否则这一组内层全部判为未匹配，
+   不借用译文别处的出现（Codex 第 3–5 轮）。
 3. 疑点只给原文区间，**target 一律为 null**：按文本推断不出可靠的译文位置（Codex 第 2–4 轮
    都构造出了指错的例子），而契约允许 null。精确定位留给后续的 `translate.v2`
    （模型在译文里标出术语，服务端按标记核对）。
@@ -92,21 +93,21 @@ def _nested_matched(
     top: dict[int, bool],
     text: str,
 ) -> dict[int, bool]:
-    """按（外层, 译法）分组：外层已匹配且只认领到一处，那一处里该译法出现次数够才算用上。"""
-    groups: dict[tuple[int, str], list[int]] = {}
+    """按（外层, 译法）分组：外层已匹配且只认领到一处；在那一处里，同一外层下的各内层译法
+    同样按"长的先占位置"认领（不同译法不重复计入同一段文字，Codex 第 5 轮），次数够才算用上。"""
+    groups: dict[int, dict[str, list[int]]] = {}
     for i, b in enumerate(bindings):
         p = parents[i]
         if p is not None and b.translation:
-            groups.setdefault((p, b.translation), []).append(i)
+            groups.setdefault(p, {}).setdefault(b.translation, []).append(i)
     result: dict[int, bool] = {}
-    for (p, translation), members in groups.items():
+    for p, by_translation in groups.items():
         spans = claimed.get(bindings[p].translation or "", [])
-        ok = (
-            top.get(p, False)
-            and len(spans) == 1
-            and text[spans[0][0] : spans[0][1]].count(translation) >= len(members)
-        )
-        result.update(dict.fromkeys(members, ok))
+        unique = top.get(p, False) and len(spans) == 1
+        inner = _claim(text[spans[0][0] : spans[0][1]], set(by_translation)) if unique else {}
+        for translation, members in by_translation.items():
+            ok = unique and len(inner.get(translation, [])) >= len(members)
+            result.update(dict.fromkeys(members, ok))
     return result
 
 
