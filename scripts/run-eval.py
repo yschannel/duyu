@@ -19,6 +19,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import os
 import sys
 from pathlib import Path
 
@@ -98,7 +100,10 @@ def emit(result: Result, args: argparse.Namespace) -> None:
         sys.stdout.buffer.write(report)
         sys.stdout.buffer.flush()
     except OSError as exc:
-        raise EvalError(f"报告写到标准输出失败：{exc.strerror or exc}") from exc
+        _discard_stdout()
+        raise EvalError(
+            f"报告没有完整输出到标准输出（读端可能已关闭）：{exc.strerror or exc}"
+        ) from exc
 
 
 def summarize(result: Result, target: Path) -> None:
@@ -106,9 +111,22 @@ def summarize(result: Result, target: Path) -> None:
     diff = result.diff
     new = "—" if diff is None else str(len(diff.new_failures))
     try:
-        print(f"{result.suite}: {result.accuracy_pct:.2f}%，新增失败 {new} → {target}")
+        # 显式刷新：管道默认是块缓冲，不刷新的话错误要到解释器退出时才出现（退出码 120）。
+        print(f"{result.suite}: {result.accuracy_pct:.2f}%，新增失败 {new} → {target}", flush=True)
     except OSError as exc:
-        raise EvalError(f"{target} 已写入，但摘要输出失败：{exc.strerror or exc}") from exc
+        _discard_stdout()
+        raise EvalError(
+            f"{target} 已写入，但摘要没能输出到标准输出（读端可能已关闭）：{exc.strerror or exc}"
+        ) from exc
+
+
+def _discard_stdout() -> None:
+    """标准输出写不进去时改接空设备：缓冲里剩下的内容在解释器退出时还会再刷新一次，
+    不改接的话那次刷新也失败，Python 会把退出码改成 120，盖掉本脚本的退出码 2。"""
+    with contextlib.suppress(OSError, ValueError):
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        os.close(devnull)
 
 
 def main(argv: list[str] | None = None) -> int:
