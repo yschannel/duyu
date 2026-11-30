@@ -16,7 +16,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ROOT_AGENTS_LIMIT = 200
 SUB_AGENTS_LIMIT = 40
-RECORD_LIMITS = {"docs/memory/status.md": 30, "docs/memory/lessons.md": 20}
+RECORD_LIMITS = {"docs/memory/lessons.md": 20}
+# status：status.md 里阶段摘要下的旧表格 + docs/memory/status/ 下每个 PR 一个文件，合计计数
+STATUS_PATH = "docs/memory/status.md"
+STATUS_DIR = "docs/memory/status/"
+STATUS_LIMIT = 30
+STATUS_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})-[a-z0-9][a-z0-9-]*\.md$")
+STATUS_ROW = re.compile(r"^\|\s*(\d{4}-\d{2}-\d{2})\s*\|.*\|$")
 INDEX_PATH = "docs/INDEX.md"
 INDEX_ENTRY = re.compile(r"^\s*-\s+`(docs/[^`\s]+)`")
 FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
@@ -45,6 +51,40 @@ def read_text(path: str) -> str | None:
 def table_records(text: str) -> int:
     rows = [line for line in text.splitlines() if line.lstrip().startswith("|")]
     return max(0, len(rows) - 2)  # 去掉表头和分隔行
+
+
+def _status_files(files: list[str]) -> list[str]:
+    return [p for p in files if p.startswith(STATUS_DIR) and Path(p).name != ".gitkeep"]
+
+
+def status_record_count(status_md: str, files: list[str]) -> int:
+    """status.md 表格里的记录数 + status 目录下的记录文件数。"""
+    return table_records(status_md) + len(_status_files(files))
+
+
+def status_file_errors(path: str, text: str) -> list[str]:
+    """一个 status 记录文件：名为 YYYY-MM-DD-<小写主题>.md，只有一行表格记录，行首日期与文件名一致。"""
+    name = Path(path).name
+    name_match = STATUS_NAME.match(name)
+    if not name_match:
+        return [f"status 记录文件名不符合 YYYY-MM-DD-<小写字母、数字、连字符>.md：{path}"]
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if len(lines) != 1:
+        return [f"status 记录文件必须正好一行，实际 {len(lines)} 行：{path}"]
+    row = STATUS_ROW.match(lines[0])
+    if not row or len(lines[0].strip("|").split("|")) < 4:
+        return [f"status 记录不是 | 日期 | issue | 状态 | 备注 | 格式的表格行：{path}"]
+    if row.group(1) != name_match.group(1):
+        return [f"status 记录的日期 {row.group(1)} 与文件名日期 {name_match.group(1)} 不一致：{path}"]
+    return []
+
+
+def check_status(errors: list[str], files: list[str]) -> None:
+    for path in _status_files(files):
+        errors.extend(status_file_errors(path, read_text(path) or ""))
+    count = status_record_count(read_text(STATUS_PATH) or "", files)
+    if count > STATUS_LIMIT:
+        errors.append(f"status 记录共 {count} 条，超过 {STATUS_LIMIT} 条，需要做记忆修剪（压缩成阶段摘要）")
 
 
 def check_limits(errors: list[str], files: list[str]) -> None:
@@ -137,6 +177,7 @@ def main() -> int:
     errors: list[str] = []
     files = repo_files()
     check_limits(errors, files)
+    check_status(errors, files)
     check_claude_pointers(errors, files)
     check_index(errors, files)
     check_handoffs(errors, files)

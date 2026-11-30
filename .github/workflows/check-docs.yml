@@ -13,5 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: scripts/tests（unittest，只用标准库）
+        run: python3 -m unittest discover -s scripts/tests -v
       - name: 仓库规则自检
         run: python3 scripts/check-docs.py
