@@ -1,0 +1,141 @@
+"""模型回答的解析与术语核对：matched 由服务端按译文判断，不只信模型自己的声明。"""
+
+import pytest
+
+from app.contract.common import SuspectKind
+from app.translate.check import check_terms, mismatch_flags
+from app.translate.output import ModelAnswer, parse_answer
+from tests.translate.helpers import answer, binding, segment
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "not json",
+        "[]",
+        '{"terms": []}',
+        '{"translation": "", "terms": []}',
+        '{"translation": 3, "terms": []}',
+        '{"translation": "译文", "terms": {}}',
+        '{"translation": "译文", "terms": [{"n": "1", "used_translation": "x"}]}',
+        '{"translation": "译文", "terms": [{"n": true, "used_translation": "x"}]}',
+        '{"translation": "译文", "terms": [{"n": 1, "used_translation": 2}]}',
+        '{"translation": "译文", "terms": ["x"]}',
+        '{"translation": "\\ud800", "terms": []}',
+    ],
+    ids=[
+        "not-json",
+        "array",
+        "no-translation",
+        "empty-translation",
+        "translation-not-str",
+        "terms-not-list",
+        "n-str",
+        "n-bool",
+        "used-not-str",
+        "term-not-object",
+        "lone-surrogate",
+    ],
+)
+def test_invalid_answers_rejected(raw: str) -> None:
+    assert parse_answer(raw) is None
+
+
+def test_answer_parsed_and_stripped() -> None:
+    raw = answer(" 二叉堆是一棵完全二叉树。 ", " 二叉堆 ", "完全二叉树")
+    assert parse_answer(raw) == ModelAnswer(
+        translation="二叉堆是一棵完全二叉树。", used={1: "二叉堆", 2: "完全二叉树"}
+    )
+
+
+def test_answer_tolerates_code_fence() -> None:
+    raw = "```json\n" + answer("译文") + "\n```"
+    assert parse_answer(raw) == ModelAnswer(translation="译文", used={})
+
+
+B1 = binding("binary heap", "二叉堆")
+B2 = binding("complete binary tree", "完全二叉树")
+
+
+@pytest.mark.parametrize(
+    ("translation", "used", "want_matched", "want_used"),
+    [
+        (
+            "二叉堆是一棵完全二叉树。",
+            ("二叉堆", "完全二叉树"),
+            [True, True],
+            ["二叉堆", "完全二叉树"],
+        ),
+        # 模型声明用了指定译法，但译文里没有：按译文判为未匹配
+        ("二元堆是一棵完全二叉树。", ("二叉堆", "完全二叉树"), [False, True], ["", "完全二叉树"]),
+        # 声明的另一种译法确实出现在译文里：照实记录
+        (
+            "二元堆是一棵完全二叉树。",
+            ("二元堆", "完全二叉树"),
+            [False, True],
+            ["二元堆", "完全二叉树"],
+        ),
+        # 模型漏了声明，但译文用了指定译法：按译文判为匹配
+        ("二叉堆是一棵完全二叉树。", (), [True, True], ["二叉堆", "完全二叉树"]),
+    ],
+    ids=["all-matched", "declared-but-absent", "other-translation", "undeclared-but-present"],
+)
+def test_bound_terms_checked_against_text(
+    translation: str, used: tuple[str, ...], want_matched: list[bool], want_used: list[str]
+) -> None:
+    seg = segment(B1, B2)
+    result = check_terms(seg.bindings, ModelAnswer(translation, dict(enumerate(used, 1))))
+    assert [u.matched for u in result.usage] == want_matched
+    assert [u.used_translation for u in result.usage] == want_used
+    assert [u.term_id for u in result.usage] == [B1.term_id, B2.term_id]
+    assert [u.source for u in result.usage] == [B1.source, B2.source]
+    assert result.unmatched == tuple(i for i, ok in enumerate(want_matched) if not ok)
+
+
+def test_repeated_term_needs_one_occurrence_each() -> None:
+    text = "A heap is a tree; every heap has a root."
+    seg = segment(
+        binding("heap", "堆", text=text),
+        binding("heap", "堆", text=text, occurrence=1),
+        text=text,
+    )
+    once = check_terms(seg.bindings, ModelAnswer("堆是一棵树；每个都有根。", {}))
+    assert [u.matched for u in once.usage] == [True, False]
+    twice = check_terms(seg.bindings, ModelAnswer("堆是一棵树；每个堆都有根。", {}))
+    assert [u.matched for u in twice.usage] == [True, True]
+
+
+@pytest.mark.parametrize(
+    ("declared", "translation", "want_used", "want_matched"),
+    [
+        ("二叉堆", "二叉堆是一棵完全二叉树。", "二叉堆", True),
+        ("二元堆", "二叉堆是一棵完全二叉树。", "", False),
+        ("", "二叉堆是一棵完全二叉树。", "", False),
+    ],
+    ids=["declared-present", "declared-absent", "not-declared"],
+)
+def test_unbound_term_reports_declared_translation(
+    declared: str, translation: str, want_used: str, want_matched: bool
+) -> None:
+    unbound = binding("binary heap", None)
+    result = check_terms((unbound,), ModelAnswer(translation, {1: declared}))
+    assert result.usage[0].used_translation == want_used
+    assert result.usage[0].matched is want_matched
+    # 没有指定译法的术语不触发修复
+    assert result.unmatched == ()
+
+
+def test_mismatch_flags_point_at_source_and_declared_target() -> None:
+    seg = segment(B1, B2)
+    text = "二元堆是一棵完全的二叉树。"
+    result = check_terms(seg.bindings, ModelAnswer(text, {1: "二元堆"}))
+    flags = mismatch_flags(seg.bindings, result, text)
+    assert [f.kind for f in flags] == [SuspectKind.TERM_MISMATCH, SuspectKind.TERM_MISMATCH]
+    first, second = flags
+    assert (first.source_start, first.source_end) == (B1.start, B1.end)
+    assert (first.target_start, first.target_end) == (0, 3)
+    assert first.alternatives == ("二叉堆",)
+    assert "二叉堆" in first.detail
+    assert (second.source_start, second.source_end) == (B2.start, B2.end)
+    assert (second.target_start, second.target_end) == (None, None)
+    assert second.alternatives == ("完全二叉树",)

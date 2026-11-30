@@ -23,7 +23,10 @@ class MockTranslator:
             raise LlmError(LlmErrorCode.CONTENT_BLOCKED, "mock 按触发词拒绝该段")
         usage = tuple(
             TermUsage(
-                term_id=b.term_id, source=b.source, used_translation=b.translation, matched=True
+                term_id=b.term_id,
+                source=b.source,
+                used_translation=b.translation or "",
+                matched=True,
             )
             for b in segment.bindings
         )

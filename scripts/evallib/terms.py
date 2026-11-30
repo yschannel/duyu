@@ -129,6 +129,13 @@ class TermModel(Protocol):
     def translate_term(self, item: TermItem) -> str: ...
 
 
+def _provenance(obj: dict, where: str) -> tuple[str, str]:
+    model_id, prompt_version = obj.get("model_id"), obj.get("prompt_version")
+    if not isinstance(model_id, str) or not isinstance(prompt_version, str):
+        raise EvalError(f"{where}: 'model_id' 和 'prompt_version' 要同时给出，且都是字符串")
+    return model_id, prompt_version
+
+
 class FakeModel:
     """从预测文件读答案的假模型，用来测试评测流程本身。
 
@@ -140,6 +147,7 @@ class FakeModel:
     def __init__(self, predictions: Path) -> None:
         self.model_id = f"fake:{predictions.name}"
         self._answers: dict[str, str] = {}
+        provenance: set[tuple[str, str]] = set()
         for where, obj in read_json_lines(predictions, "预测"):
             if (
                 not isinstance(obj, dict)
@@ -148,6 +156,20 @@ class FakeModel:
             ):
                 raise EvalError(f"{where}: 需要字符串字段 'id' 和 'output'")
             self._answers[obj["id"]] = obj["output"]
+            if "model_id" in obj or "prompt_version" in obj:
+                provenance.add(_provenance(obj, where))
+        self._apply_provenance(provenance, predictions)
+
+    def _apply_provenance(self, provenance: set[tuple[str, str]], predictions: Path) -> None:
+        """真实适配器（evallib/predict.py）写的预测带上游实际返回的模型和提示词版本；
+        同一文件只能来自一个模型、一个提示词版本，报告和基线照实记录。"""
+        if not provenance:
+            return
+        if len(provenance) > 1:
+            raise EvalError(f"预测文件混有多个模型或提示词版本：{sorted(provenance)}")
+        ((model_id, prompt_version),) = provenance
+        self.model_id = f"{model_id}（预测文件 {predictions.name}）"
+        self.prompt_version = prompt_version
 
     def translate_term(self, item: TermItem) -> str:
         return self._answers.get(item.id, "")
