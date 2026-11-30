@@ -4,7 +4,7 @@
 
 ## 什么时候给
 
-- 当前 PR 完全结束之后：Codex 结论是"可以合并"、实际工时已写进本 PR 在 `status.md` 的那一行、PR 已合并。在这之前只做收尾（问工时、写进 `status.md`、处理合并前事项），不推荐下一个任务、不起草 issue（本人 2026-11-28 决定：T-08 合并时漏了工时，T-06 收尾时又差点先推荐了下一个任务）；
+- 当前 PR 完全结束之后：Codex 结论是"可以合并"、实际工时已写进本 PR 的 status 记录、PR 已合并。在这之前只做收尾（问工时、写进 status 记录、处理合并前事项），不推荐下一个任务、不起草 issue（本人 2026-11-28 决定：T-08 合并时漏了工时，T-06 收尾时又差点先推荐了下一个任务）；
 - 人在任何会话里问"下一步做什么"时；
 - 每周验收（`WEEKLY-CHECK.md`）的最后。
 
@@ -16,6 +16,7 @@ agent 可能停在任务分支上，另一个 worktree 的合并也不会出现�
 git fetch origin
 git show origin/main:docs/plan/beta-0.1-issues.md
 git show origin/main:docs/memory/status.md
+git -c core.quotePath=false ls-tree --name-only origin/main docs/memory/status/ | grep '\.md$' | xargs -I{} git show origin/main:{}   # 每个 PR 一行，按文件名即日期排序（记录只放在目录第一层，check-docs 会拦子目录）
 git ls-tree --name-only origin/main docs/checks/     # 取最新一份，再用 git show 读
 gh pr list --state open
 gh pr list --state merged --base main --limit 200 --json number,title,baseRefName
@@ -23,12 +24,12 @@ gh issue list --state closed --limit 200 --json number,title,stateReason   # sta
 gh issue list --state open --limit 200 --json number,title    # 主推荐已有开放 issue 就复用，不再新建
 ```
 
-**任务"已完成"的定义**：只看 GitHub 上的记录，不看 `status.md`（`status.md` 会在阶段结束时被压缩，不能当作完成的依据）。两类任务**各认各的证据，不能互相替代**：
+**任务"已完成"的定义**：只看 GitHub 上的记录，不看 status 记录（`status.md` 和 `docs/memory/status/` 会在阶段结束时被压缩，不能当作完成的依据）。两类任务**各认各的证据，不能互相替代**：
 - **agent 任务**（排期表里没有 [人] 标记的）：有一个**合并进 `main`** 的 PR，**标题以 `[T-xx]` 开头**。合并进其他分支的不算；PR 正文、评论里提到的 T 号不算；只关闭了同号 issue、PR 没合并的也不算。
 - **[人] 任务**（如 T-08、T-22、T-23）：有一个**标题以 `[T-xx]` 开头**的 issue 已关闭，关闭原因为 completed（`gh` 返回 `COMPLETED`，大小写不敏感地比较）。人验收后用 `gh issue close <编号> --reason completed` 或网页上的 "Close as completed" 关闭。同号的 PR 合并不算。[人] 任务的配套 PR（如 T-08 提交标注数据）只写 `Refs #`，不写 `Closes #`，免得合并时 GitHub 自动把 issue 关成 completed、跳过人工验收；agent 给出这类 PR 时要检查这一点。
 - 例外：T-01 已由 PR #14 完成，直接计为完成。
 
-PR 合并即视为人已验收，**不需要再开 PR 去 `status.md` 补"已验收"**。
+PR 合并即视为人已验收，**不需要再开 PR 去 status 记录补"已验收"**。
 
 ## 怎么算（四步都要做，分别写进输出）
 
@@ -41,7 +42,7 @@ PR 合并即视为人已验收，**不需要再开 PR 去 `status.md` 补"已验
 **各阶段取哪些任务**（第 0 步定阶段）：
 - **冻结阶段**（优先于其他阶段，即使必做还没做完）：不推荐新功能，也不给并行候选。主推荐写"冻结期：只修阻断性 bug"，列出挡住旅程 A 的开放 bug；人的任务只列 T-22、T-23 的剩余项。必做没做完的，写进"需要你决定的"。
 - **必做阶段**：只从必做档取。
-- **应做阶段**：按排期表"应做档"表格的行序从上往下取（以表格为准，不按编号大小）；`status.md` 里写了"开启 T-xx"的可做档任务排在应做档之后。
+- **应做阶段**：按排期表"应做档"表格的行序从上往下取（以表格为准，不按编号大小）；status 记录里写了"开启 T-xx"的可做档任务排在应做档之后。
 
 **只提议、不改计划**：发现进度落后超过一周、某个任务明显该拆、排期表和实际对不上，写在"需要你决定的"里，由人拍板；不自行降档、改顺序或新增任务。
 
@@ -50,7 +51,7 @@ PR 合并即视为人已验收，**不需要再开 PR 去 `status.md` 补"已验
 - 已完成 = 按上面的定义已完成的必做任务，在排期表里的工时之和（[人] 任务、T-01 也计入）。
 - 计划线（必做累计工时）：11/30 → 17，12/7 → 34，12/14 → 55，12/21 → 76，12/28 → 91，1/4 → 104，1/10 → 113。
 - 🟢 落后不到半周；🟡 落后半周到一周；🔴 落后超过一周（按 `docs/plan/beta-0.1-scope.md` 应把应做档降为可做，交给人决定）。
-- 每个 issue 收尾时（Codex 说"可以合并"之后、合并之前）问人"实际花了大约几小时"，写进本 PR 在 `status.md` 的那一行（"实际 X 小时"），用来校准估时；不另开 PR 补记。工时没写进去，就不算收尾完成，不给下一步推荐。
+- 每个 issue 收尾时（Codex 说"可以合并"之后、合并之前）问人"实际花了大约几小时"，写进本 PR 的 status 记录（"实际 X 小时"），用来校准估时；不另开 PR 补记。工时没写进去，就不算收尾完成，不给下一步推荐。
 
 ## 输出格式（放在回复最后）
 
@@ -63,7 +64,7 @@ PR 合并即视为人已验收，**不需要再开 PR 去 `status.md` 补"已验
 并行候选：<无，或 T-yy <标题>｜理由：依赖已完成；主目录 <…> 与主推荐 <…> 不同>
 人的任务：<无，或 T-zz [人] <要做什么、什么时候做>>
 需要你决定的：<无，或逐条：问题 + 选项 + 建议>
-上一个 issue 实际工时：<收尾时已写进 status.md 的值；没写就先回去收尾，不出本推荐>
+上一个 issue 实际工时：<收尾时已写进 status 记录的值；没写就先回去收尾，不出本推荐>
 === 结束 ===
 ```
 

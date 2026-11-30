@@ -24,5 +24,5 @@
 - [ ] 没有密钥、学校名称、真实姓名
 - [ ] 单个函数 ≤ 60 行、单个文件 ≤ 400 行
 - [ ] `python3 scripts/check-docs.py` 通过
-- [ ] `docs/memory/status.md` 里本 PR 只有一行，审查后原地更新过（以及需要时的 `feature-map.md`）
+- [ ] 本 PR 在 `docs/memory/status/` 下只有一个记录文件、只有一行，审查后原地更新过（不往 `status.md` 追加）（以及需要时的 `feature-map.md`）
 - [ ] 中断过、换过工具或有未提交改动的话，交接记录已提交到 `docs/handoffs/`

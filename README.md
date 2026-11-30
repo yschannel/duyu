@@ -12,7 +12,7 @@
 | 交接记录 | `docs/handoffs/` |
 | 数据模型与接口契约 | `docs/api/` |
 | 架构决策 | `docs/adr/` |
-| 当前进度 | `docs/memory/status.md` |
+| 当前进度 | `docs/memory/status.md`（阶段）+ `docs/memory/status/`（每个 PR 一行） |
 
 ## 初始化（第一次 clone 后）
 
