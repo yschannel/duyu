@@ -12,6 +12,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: check-pr 自身的测试（unittest，只用标准库）
+        run: python3 -m unittest discover -s scripts/tests -v
       - name: "[人] 任务的 PR 不能自动关闭 issue"
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
