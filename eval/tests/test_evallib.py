@@ -172,3 +172,22 @@ class FakeModelProvenanceTest(unittest.TestCase):
         for name, rows in cases:
             with self.subTest(name), self.assertRaises(EvalError):
                 self.load(rows)
+
+    def test_error_rows_and_blank_provenance(self) -> None:
+        """Codex 第 2 轮阻塞②：失败记录不能带答案；来源字段不能是空白。"""
+        real = {"model_id": "deepseek-flash", "prompt_version": "translate.v1"}
+        cases = [
+            (
+                "失败记录带非空答案",
+                [{"id": "a", "output": "x", **real}, {"id": "b", "output": "y", "error": "E"}],
+            ),
+            ("model_id 为空白", [{"id": "a", "output": "x", "model_id": " ", "prompt_version": "p"}]),
+            (
+                "prompt_version 为空",
+                [{"id": "a", "output": "x", "model_id": "m", "prompt_version": ""}],
+            ),
+            ("error 不是字符串", [{"id": "a", "output": "", "error": 3}]),
+        ]
+        for name, rows in cases:
+            with self.subTest(name), self.assertRaises(EvalError):
+                self.load(rows)

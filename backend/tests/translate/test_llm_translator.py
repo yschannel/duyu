@@ -160,6 +160,26 @@ def test_repair_call_failure(first: str, want: str) -> None:
     assert result.cached is False
 
 
+def test_cached_only_when_no_outbound_call() -> None:
+    """Codex 第 2 轮后续改进：cached 表示本次请求这一段没有任何出站调用。
+
+    第二次请求时首稿命中缓存，但修复调用又出站了一次（并失败）：不算缓存命中。
+    """
+    provider = RecordingProvider(
+        [
+            completion(WRONG),
+            LlmError(LlmErrorCode.UPSTREAM_UNAVAILABLE, "down"),
+            LlmError(LlmErrorCode.UPSTREAM_UNAVAILABLE, "down"),
+        ]
+    )
+    translator = _translator(provider)
+    _run(translator, segment(B1, B2))
+    again = _run(translator, segment(B1, B2))
+    assert provider.calls == 3
+    assert again.cached is False
+    assert again.input_tokens == 0  # 首稿命中缓存没有消耗，失败的修复调用没有用量
+
+
 def test_both_answers_invalid_is_segment_failure() -> None:
     provider = RecordingProvider([completion("not json"), completion("{}")])
     with pytest.raises(LlmError) as exc:

@@ -131,8 +131,13 @@ class TermModel(Protocol):
 
 def _provenance(obj: dict, where: str) -> tuple[str, str]:
     model_id, prompt_version = obj.get("model_id"), obj.get("prompt_version")
-    if not isinstance(model_id, str) or not isinstance(prompt_version, str):
-        raise EvalError(f"{where}: 'model_id' 和 'prompt_version' 要同时给出，且都是字符串")
+    if (
+        not isinstance(model_id, str)
+        or not isinstance(prompt_version, str)
+        or not model_id.strip()
+        or not prompt_version.strip()
+    ):
+        raise EvalError(f"{where}: 'model_id' 和 'prompt_version' 要同时给出，且都是非空字符串")
     return model_id, prompt_version
 
 
@@ -159,9 +164,13 @@ class FakeModel:
             if obj["id"] in self._answers:
                 raise EvalError(f"{where}: id 重复：{obj['id']}（同一条不能有两个答案）")
             self._answers[obj["id"]] = obj["output"]
-            if "model_id" in obj or "prompt_version" in obj:
+            if "error" in obj:
+                # 失败记录只能是空答案（按判错计），不能借 error 带进一个不知来源的答案
+                if not isinstance(obj["error"], str) or obj["output"] != "":
+                    raise EvalError(f"{where}: 失败记录的 'error' 要是字符串，'output' 必须为空")
+            elif "model_id" in obj or "prompt_version" in obj:
                 provenance.add(_provenance(obj, where))
-            elif "error" not in obj:
+            else:
                 unattributed.append(where)
         if provenance and unattributed:
             raise EvalError(

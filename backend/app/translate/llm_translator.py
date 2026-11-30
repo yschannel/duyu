@@ -6,11 +6,14 @@
 两次回答都不合格式时抛 `LlmError(UPSTREAM_UNAVAILABLE)`，接口层输出 `segment_error`。
 
 两次调用都走网关缓存，缓存键只由网关按 messages 计算；同一段第二次请求时两次调用都命中，
-得到同样的修复结果。`confidence` 按核对结果由规则算出，不是模型自报，也不进提示词。
+得到同样的修复结果。`cached` 表示本次请求这一段没有任何出站调用（`done.cached_segments`
+按它计数）；token 只算本次真正打到上游且成功的调用。
+`confidence` 按核对结果由规则算出，不是模型自报，也不进提示词。
 日志只记段落 ID、术语数、是否修复、疑点数（backend/AGENTS.md）。
 """
 
 import logging
+from dataclasses import replace
 
 from app.contract.common import CourseContext
 from app.llm.errors import LlmError, LlmErrorCode
@@ -65,8 +68,10 @@ class LlmTranslator:
         except LlmError:
             if answer is None or check is None:
                 raise
-            # 修复调用失败但首稿可用：降级为首稿，照常输出疑点，不丢掉整段
-            return self._result(segment, answer, check, (first,), first, CONFIDENCE_MISMATCH)
+            # 修复调用失败但首稿可用：降级为首稿，照常输出疑点，不丢掉整段。
+            # 修复调用已经出站过，这一段不算缓存命中
+            result = self._result(segment, answer, check, (first,), first, CONFIDENCE_MISMATCH)
+            return replace(result, cached=False)
         repaired = parse_answer(second.text)
         if repaired is not None:
             answer, check, source = repaired, check_terms(segment.bindings, repaired), second

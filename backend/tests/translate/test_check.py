@@ -165,3 +165,64 @@ def test_mismatch_flags_point_at_source_and_declared_target() -> None:
     assert (second.source_start, second.source_end) == (B2.start, B2.end)
     assert (second.target_start, second.target_end) == (None, None)
     assert second.alternatives == ("完全二叉树",)
+
+
+@pytest.mark.parametrize(
+    ("translation", "want_matched"),
+    [
+        # Codex 第 2 轮阻塞①：内层术语嵌在外层术语里，外层译法里本来就含内层译法
+        ("一棵完全二叉树", [True, True]),
+        ("一棵完全的二叉树", [False, True]),
+        ("一棵完整二叉树", [False, True]),
+        ("一棵完整的树", [False, False]),
+    ],
+    ids=["outer-contains-inner", "outer-split", "outer-wrong", "both-wrong"],
+)
+def test_nested_binding_satisfied_inside_outer(translation: str, want_matched: list[bool]) -> None:
+    seg = segment(binding("complete binary tree", "完全二叉树"), binding("binary tree", "二叉树"))
+    result = check_terms(seg.bindings, ModelAnswer(translation, {}))
+    assert [u.matched for u in result.usage] == want_matched
+
+
+HEAP_TREE = "A heap is a tree."
+
+
+@pytest.mark.parametrize(
+    ("translation", "declared", "want_targets"),
+    [
+        # 只有一条疑点、声明的译法只出现一次：可以指向它
+        ("大堆是一棵树", {1: "大堆"}, [(0, 2), (None, None)]),
+        # 声明的译法在译文里出现两次：分不清是哪一次
+        ("大堆和大堆是一棵树", {1: "大堆"}, [(None, None), (None, None)]),
+        # 声明的是另一个已匹配术语的译法：那一处属于别的术语，不能指过去
+        ("树是一棵树", {1: "树"}, [(None, None), (None, None)]),
+    ],
+    ids=["unique", "declared-twice", "belongs-to-matched-term"],
+)
+def test_flag_target_only_when_unambiguous(
+    translation: str, declared: dict[int, str], want_targets: list[tuple[int | None, ...]]
+) -> None:
+    seg = segment(
+        binding("heap", "二叉堆", text=HEAP_TREE),
+        binding("tree", "树", text=HEAP_TREE),
+        text=HEAP_TREE,
+    )
+    result = check_terms(seg.bindings, ModelAnswer(translation, declared))
+    assert result.unmatched == (0,)
+    (flag,) = mismatch_flags(seg.bindings, result, translation)
+    assert [(flag.target_start, flag.target_end), (None, None)] == want_targets
+
+
+def test_ambiguous_group_flags_have_no_target() -> None:
+    """Codex 第 2 轮阻塞①：同一译法整组未匹配、两条都声明同一个词时，不能都指向同一处。"""
+    text = "A heap is a tree; every heap has a root."
+    seg = segment(
+        binding("heap", "二叉堆", text=text),
+        binding("heap", "二叉堆", text=text, occurrence=1),
+        text=text,
+    )
+    translation = "大堆是一棵树；每个大堆都有根。"
+    result = check_terms(seg.bindings, ModelAnswer(translation, {1: "大堆", 2: "大堆"}))
+    assert result.unmatched == (0, 1)
+    flags = mismatch_flags(seg.bindings, result, translation)
+    assert [(f.target_start, f.target_end) for f in flags] == [(None, None), (None, None)]
