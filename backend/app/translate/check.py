@@ -1,7 +1,8 @@
 """术语核对与 `TERM_MISMATCH` 疑点（backend-api.md 第 3 节）。
 
 `matched` 由服务端按译文判断，不只信模型自己的声明（准确优先）：有指定译法的绑定，译文里
-必须真的出现该译法；同一译法被多个绑定要求时，译文里要出现相应次数，按绑定顺序依次认领。
+必须真的独立出现该译法（不算包含在更长译法里的出现）；同一译法被多个绑定要求时，译文里要
+出现相应次数，不够时这一组绑定全部判为未匹配。
 `used_translation` 只记录确实出现在译文里的译法，找不到时为空串。
 没有指定译法的绑定（只在评测里出现）记录模型声明且出现在译文里的译法，不触发修复。
 """
@@ -26,8 +27,29 @@ def _declared(answer: ModelAnswer, n: int) -> str:
     return value if value and value in answer.translation else ""
 
 
+def _available(text: str, translations: set[str]) -> Counter[str]:
+    """每个译法在译文里独立出现的次数：长译法先认领位置，短译法只数没被认领的出现。
+
+    这样「二叉堆」里的「堆」不会被当成另一个术语 heap 的译法（Codex 第 1 轮阻塞①）。
+    """
+    claimed = [False] * len(text)
+    counts: Counter[str] = Counter()
+    for t in sorted(translations, key=lambda s: (-len(s), s)):
+        start = text.find(t)
+        while start >= 0:
+            end = start + len(t)
+            if any(claimed[start:end]):
+                start = text.find(t, start + 1)
+                continue
+            claimed[start:end] = [True] * len(t)
+            counts[t] += 1
+            start = text.find(t, end)
+    return counts
+
+
 def check_terms(bindings: tuple[SegmentBinding, ...], answer: ModelAnswer) -> TermCheck:
-    claimed: Counter[str] = Counter()
+    required = Counter(b.translation for b in bindings if b.translation)
+    available = _available(answer.translation, set(required))
     usage: list[TermUsage] = []
     unmatched: list[int] = []
     for i, b in enumerate(bindings):
@@ -35,12 +57,11 @@ def check_terms(bindings: tuple[SegmentBinding, ...], answer: ModelAnswer) -> Te
         if b.translation is None:
             used, matched = declared, bool(declared)
         else:
-            matched = answer.translation.count(b.translation) > claimed[b.translation]
-            if matched:
-                claimed[b.translation] += 1
-                used = b.translation
-            else:
-                used = declared
+            # 出现次数不够时分不清是哪一处没译对，同一译法的绑定全部判为未匹配，
+            # 疑点宁可多标，也不能指错位置（准确优先）
+            matched = available[b.translation] >= required[b.translation]
+            used = b.translation if matched else declared
+            if not matched:
                 unmatched.append(i)
         usage.append(
             TermUsage(term_id=b.term_id, source=b.source, used_translation=used, matched=matched)

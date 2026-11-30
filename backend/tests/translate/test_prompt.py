@@ -77,6 +77,21 @@ def test_overlapping_binding_listed_but_not_marked() -> None:
     payload = _payload(render_messages(TEMPLATE, COURSE, "zh-CN", seg))
     assert payload["text"] == 'A binary heap is a <term n="1">complete binary tree</term>.'
     assert [t["n"] for t in payload["terms"]] == [1, 2]
+    # 就地标出的绑定靠标记表示位置；没标出的绑定在术语表里带上位置（码点下标）
+    assert "start" not in payload["terms"][0]
+    inner = seg.bindings[1]
+    assert (payload["terms"][1]["start"], payload["terms"][1]["end"]) == (inner.start, inner.end)
+
+
+def test_moving_unmarked_binding_changes_messages() -> None:
+    """Codex 第 1 轮阻塞②：没标出的绑定换了位置，messages（从而缓存键）也要变。"""
+    text = "heap heap"
+    outer = binding("heap heap", "堆堆", text=text)
+    first = segment(outer, binding("heap", "堆", text=text), text=text)
+    second = segment(outer, binding("heap", "堆", text=text, occurrence=1), text=text)
+    assert render_messages(TEMPLATE, COURSE, "zh-CN", first) != render_messages(
+        TEMPLATE, COURSE, "zh-CN", second
+    )
 
 
 def test_confidence_not_rendered() -> None:

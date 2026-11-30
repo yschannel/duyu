@@ -56,9 +56,12 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        yield
-        if gateway is not None:
-            await gateway.aclose()
+        try:
+            yield
+        finally:
+            # 异常退出时也要关掉网关的 HTTP 客户端
+            if gateway is not None:
+                await gateway.aclose()
 
     app = FastAPI(title="渡语 Ferry 后端", version=settings.git_sha, lifespan=lifespan)
     app.state.settings = settings

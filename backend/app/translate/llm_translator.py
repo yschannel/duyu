@@ -2,6 +2,7 @@
 
 每段先调用一次模型；回答不合约定格式，或有指定译法的术语没用上时，同一段再调用一次修复
 （第二次调用带上第一次的对话和回答）。修复后仍没用上的术语输出 `TERM_MISMATCH` 疑点；
+修复调用本身失败（`LlmError`）时，首稿可用就降级为首稿并输出疑点，首稿也不可用就照原错误抛出；
 两次回答都不合格式时抛 `LlmError(UPSTREAM_UNAVAILABLE)`，接口层输出 `segment_error`。
 
 两次调用都走网关缓存，缓存键只由网关按 messages 计算；同一段第二次请求时两次调用都命中，
@@ -59,7 +60,13 @@ class LlmTranslator:
 
         unmatched = None if check is None else check.unmatched
         repair = render_repair(self._template, messages, first.text, segment, unmatched=unmatched)
-        second = await self._complete(repair)
+        try:
+            second = await self._complete(repair)
+        except LlmError:
+            if answer is None or check is None:
+                raise
+            # 修复调用失败但首稿可用：降级为首稿，照常输出疑点，不丢掉整段
+            return self._result(segment, answer, check, (first,), first, CONFIDENCE_MISMATCH)
         repaired = parse_answer(second.text)
         if repaired is not None:
             answer, check, source = repaired, check_terms(segment.bindings, repaired), second

@@ -99,10 +99,36 @@ def test_repeated_term_needs_one_occurrence_each() -> None:
         binding("heap", "堆", text=text, occurrence=1),
         text=text,
     )
+    # 只出现一次时分不清是哪一处没译对：同一译法的绑定全部判为未匹配，疑点不会指错位置
     once = check_terms(seg.bindings, ModelAnswer("堆是一棵树；每个都有根。", {}))
-    assert [u.matched for u in once.usage] == [True, False]
+    assert [u.matched for u in once.usage] == [False, False]
+    assert once.unmatched == (0, 1)
     twice = check_terms(seg.bindings, ModelAnswer("堆是一棵树；每个堆都有根。", {}))
     assert [u.matched for u in twice.usage] == [True, True]
+
+
+@pytest.mark.parametrize(
+    ("translation", "want_matched"),
+    [
+        # Codex 第 1 轮阻塞①：「堆」只出现在「二叉堆」里，不能算 heap 用上了
+        ("二叉堆和堡垒", [True, False]),
+        ("二叉堆和堆", [True, True]),
+        ("堆和二叉堆", [True, True]),
+        ("二叉堆和二叉堆", [True, False]),
+    ],
+    ids=["inside-longer-only", "standalone", "standalone-first", "longer-twice"],
+)
+def test_shorter_translation_inside_longer_does_not_count(
+    translation: str, want_matched: list[bool]
+) -> None:
+    text = "binary heap and heap"
+    seg = segment(
+        binding("binary heap", "二叉堆", text=text),
+        binding("heap", "堆", text=text, occurrence=1),
+        text=text,
+    )
+    result = check_terms(seg.bindings, ModelAnswer(translation, {}))
+    assert [u.matched for u in result.usage] == want_matched
 
 
 @pytest.mark.parametrize(

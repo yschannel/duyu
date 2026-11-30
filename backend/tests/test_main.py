@@ -71,3 +71,23 @@ def test_api_key_without_model_fails_at_startup(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("DEEPSEEK_API_KEY", "test-not-a-real-key")
     with pytest.raises(RuntimeError, match="LLM_DEFAULT_MODEL"):
         create_app()
+
+
+def test_gateway_closed_when_lifespan_exits_with_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    import app.main as main_module
+
+    gateway = _ClosingGateway()
+    monkeypatch.setattr(main_module, "create_gateway", lambda settings: gateway)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-not-a-real-key")
+    monkeypatch.setenv("LLM_DEFAULT_MODEL", "deepseek-flash")
+    app = create_app()
+
+    async def run() -> None:
+        async with app.router.lifespan_context(app):
+            raise RuntimeError("服务运行中出错")
+
+    with pytest.raises(RuntimeError):
+        asyncio.run(run())
+    assert gateway.closed is True

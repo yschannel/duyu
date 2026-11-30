@@ -154,3 +154,21 @@ class FakeModelProvenanceTest(unittest.TestCase):
                     rows.append(row)
                 with self.assertRaises(EvalError):
                     self.load(rows)
+
+    def test_ambiguous_predictions_rejected(self) -> None:
+        """Codex 第 1 轮阻塞③：同一 id 两行、或带来源与不带来源的答案混在一起，都不能打分。"""
+        real = {"model_id": "deepseek-flash", "prompt_version": "translate.v1"}
+        cases = [
+            ("重复 id（旧格式）", [{"id": "a", "output": "x"}, {"id": "a", "output": "y"}]),
+            (
+                "重复 id：先带来源，再不带来源",
+                [{"id": "a", "output": "x", **real}, {"id": "a", "output": "y"}],
+            ),
+            (
+                "带来源的文件里混进不带来源的答案",
+                [{"id": "a", "output": "x", **real}, {"id": "b", "output": "y"}],
+            ),
+        ]
+        for name, rows in cases:
+            with self.subTest(name), self.assertRaises(EvalError):
+                self.load(rows)

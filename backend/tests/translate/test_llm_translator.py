@@ -131,6 +131,35 @@ def test_term_mismatch_repair(case: Case) -> None:
         assert second.messages[len(first.messages)].role == "assistant"
 
 
+@pytest.mark.parametrize(
+    ("first", "want"),
+    [
+        # 首稿可用：降级为首稿并照常输出疑点，不因修复调用失败丢掉整段
+        (WRONG, "draft"),
+        # 首稿也不合格式：没有可用的译文，该段失败
+        ("not json", "error"),
+    ],
+    ids=["draft-usable", "draft-invalid"],
+)
+def test_repair_call_failure(first: str, want: str) -> None:
+    provider = RecordingProvider(
+        [completion(first), LlmError(LlmErrorCode.UPSTREAM_UNAVAILABLE, "down")]
+    )
+    translator = _translator(provider)
+    if want == "error":
+        with pytest.raises(LlmError) as exc:
+            _run(translator, segment(B1, B2))
+        assert exc.value.code is LlmErrorCode.UPSTREAM_UNAVAILABLE
+        return
+    result = _run(translator, segment(B1, B2))
+    assert provider.calls == 2
+    assert result.text == "二元堆是一棵完全二叉树。"
+    assert result.confidence == CONFIDENCE_MISMATCH
+    assert [f.kind for f in result.flags] == [SuspectKind.TERM_MISMATCH]
+    assert result.input_tokens == 100  # 失败的修复调用没有用量
+    assert result.cached is False
+
+
 def test_both_answers_invalid_is_segment_failure() -> None:
     provider = RecordingProvider([completion("not json"), completion("{}")])
     with pytest.raises(LlmError) as exc:

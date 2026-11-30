@@ -148,6 +148,7 @@ class FakeModel:
         self.model_id = f"fake:{predictions.name}"
         self._answers: dict[str, str] = {}
         provenance: set[tuple[str, str]] = set()
+        unattributed: list[str] = []  # 既没有来源、也不是失败记录的行
         for where, obj in read_json_lines(predictions, "预测"):
             if (
                 not isinstance(obj, dict)
@@ -155,9 +156,17 @@ class FakeModel:
                 or not isinstance(obj.get("output"), str)
             ):
                 raise EvalError(f"{where}: 需要字符串字段 'id' 和 'output'")
+            if obj["id"] in self._answers:
+                raise EvalError(f"{where}: id 重复：{obj['id']}（同一条不能有两个答案）")
             self._answers[obj["id"]] = obj["output"]
             if "model_id" in obj or "prompt_version" in obj:
                 provenance.add(_provenance(obj, where))
+            elif "error" not in obj:
+                unattributed.append(where)
+        if provenance and unattributed:
+            raise EvalError(
+                f"{unattributed[0]}: 预测文件带模型来源，但这一行既没有来源也不是失败记录"
+            )
         self._apply_provenance(provenance, predictions)
 
     def _apply_provenance(self, provenance: set[tuple[str, str]], predictions: Path) -> None:
