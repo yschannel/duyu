@@ -4,17 +4,19 @@
 1. 一条命令只写一个文件（--report 与 --write-baseline 在 argparse 里互斥）：
    两个文件无法一起原子替换，第二个失败时第一个已经换掉了。
 2. 输出路径不能指向输入文件；唯一例外是 --write-baseline 与 --baseline 相同
-   （旧基线先读进内存再比较，然后才替换）。Windows 会去掉路径末尾的点和空格，
-   所以比较时同时用 abspath（与 Windows 打开文件时的规则一致）。
+   （旧基线先读进内存再比较，然后才替换）。两个路径都存在时按文件身份比较
+   （samefile，覆盖符号链接和硬链接）；否则按各平台打开文件时的规则比较：
+   Windows 按字面消去 `..`、去掉末尾的点和空格（abspath），POSIX 逐级解析符号链接
+   （realpath；abspath 会先消去 `..`，把 link/../x 误当成 ./x）。
 3. 先编码成字节，编码失败时不动任何文件。
-4. 先写同目录的临时文件再 os.replace，失败时旧文件保持原样。
+4. 先写同目录的临时文件再 os.replace，失败时旧文件保持原样；临时文件删不掉时
+   仍报原来的错误，并在报错里给出残留的临时文件路径。
    已知限制：覆盖后的新文件使用所在目录的继承权限，不保留旧文件单独设置的权限
    （标准库无法复制 Windows ACL）。输出只是报告和基线，不含用户原文。
 """
 
 from __future__ import annotations
 
-import contextlib
 import os
 import tempfile
 from pathlib import Path
@@ -25,15 +27,14 @@ ALLOWED_SAME = {("--write-baseline", "--baseline")}
 
 
 def _key(p: Path) -> str:
-    return os.path.normcase(os.path.abspath(p))
+    resolve = os.path.abspath if os.name == "nt" else os.path.realpath
+    return os.path.normcase(resolve(p))
 
 
 def _same(a: Path, b: Path) -> bool:
-    if a.exists() and b.exists() and os.path.samefile(a, b):
-        return True
-    if _key(a) == _key(b):
-        return True
-    return os.path.normcase(a.resolve()) == os.path.normcase(b.resolve())
+    if a.exists() and b.exists():
+        return os.path.samefile(a, b)
+    return _key(a) == _key(b)
 
 
 def check_output_paths(inputs: dict[str, Path | None], outputs: dict[str, Path | None]) -> None:
@@ -58,19 +59,38 @@ def encode(text: str, what: str) -> bytes:
         ) from exc
 
 
+def _reason(exc: OSError) -> str:
+    return exc.strerror or str(exc)
+
+
+def _remove(tmp: str) -> str | None:
+    """删除临时文件；删不掉时返回原因，不抛出，免得盖住原来的错误。"""
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        return _reason(exc)
+    return None
+
+
 def atomic_write(path: Path, data: bytes) -> None:
     if path.is_dir():
         raise EvalError(f"输出路径是一个目录：{path}")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(tmp, path)
-        except BaseException:
-            with contextlib.suppress(FileNotFoundError):
-                os.unlink(tmp)
-            raise
     except OSError as exc:
-        raise EvalError(f"写入 {path} 失败：{exc.strerror or exc}") from exc
+        raise EvalError(f"写入 {path} 失败：{_reason(exc)}") from exc
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    except BaseException as exc:
+        leftover = _remove(tmp)
+        note = "" if leftover is None else f"；临时文件 {tmp} 删除失败（{leftover}），请手动删除"
+        if not isinstance(exc, OSError):
+            if note:
+                exc.add_note(note.lstrip("；"))
+            raise
+        raise EvalError(f"写入 {path} 失败：{_reason(exc)}{note}") from exc
