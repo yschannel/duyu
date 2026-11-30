@@ -74,6 +74,7 @@
 ```
 
 - 每次最多 40 个段落；客户端按阅读顺序分批调用。每批结果的入库方式见 `data-model.md` 第 6 节。
+- 同一批里段落 `id` 必须互不相同（ADR-0003 D14）。响应里的出现位置按 `segment_id` 对应原文，`id` 重复时偏移无法确定，整批返回 `BAD_REQUEST`。
 - 响应不带术语和义项的 ID：客户端按 `data-model.md` 第 1 节的业务唯一键（`lemma` → `lemmaKey`；`subject_tag` + `translation`）合并到本课已有的术语，本课已有的术语沿用本课当前选择的义项；写入绑定的 `confidence` 按 `data-model.md` 第 1 节"新绑定的 `confidence`"的三种情况确定，不直接照搬响应里的值。
 - 服务端先查学科种子词库（`authority = STANDARD`），词库没有的才由模型给出（`authority = MODEL`）。
 
