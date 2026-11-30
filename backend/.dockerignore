@@ -5,3 +5,5 @@ __pycache__/
 .ruff_cache/
 tests/
 *.md
+# 提示词模板是 .md，必须进镜像
+!prompts/*.md

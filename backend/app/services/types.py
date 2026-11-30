@@ -47,11 +47,14 @@ class Extraction:
 
 @dataclass(frozen=True)
 class SegmentBinding:
+    """`translation` 为 None 只出现在评测里（术语没有指定译法，由模型自己选，再读回它的
+    使用声明）；线上请求的绑定都带译法（backend-api.md 第 3 节），接口层不会产生 None。"""
+
     term_id: str
     source: str
     start: int
     end: int
-    translation: str
+    translation: str | None
     authority: Authority
     confidence: float
 

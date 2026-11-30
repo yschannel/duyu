@@ -5,10 +5,15 @@
 2. 路径别名：符号链接加 `..`、硬链接都不能借来覆盖输入；合法的输出不被误拒。
 3. 原子写入失败且临时文件删不掉时，报原来的错误，并给出残留临时文件的路径。
 4. 1 万条基准的 CLI 端到端：84.99% / 85.00% / 100% 的退出码、报告条目数和耗时。
+
+T-09 补的 4 条（T-09a Codex 第 1 轮）：替换前 KeyboardInterrupt 的清理成功 / 失败、
+临时文件建在解析后的目录、`_discard_stdout` 失败时关掉空设备描述符、万条用例子进程超时。
 """
 
 from __future__ import annotations
 
+import contextlib
+import importlib.util
 import json
 import os
 import shutil
@@ -192,6 +197,97 @@ class CleanupFailureTest(unittest.TestCase):
             self.assertEqual(list(Path(tmp).iterdir()), [], "临时文件应已删除")
 
 
+class InterruptBeforeReplaceTest(unittest.TestCase):
+    """替换前收到 KeyboardInterrupt：旧输出不动，原中断照常抛出（T-09a Codex 第 1 轮）。"""
+
+    def test_interrupt(self) -> None:
+        cases = [
+            # (说明, os.unlink 的打桩行为, 期望残留的临时文件数)
+            ("清理成功", None, 0),
+            ("清理失败", PermissionError(13, "拒绝访问"), 1),
+        ]
+        for name, unlink_effect, want_leftovers in cases:
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out.json"
+                out.write_bytes(b"old")
+                interrupt = KeyboardInterrupt()
+                patches = [mock.patch("os.replace", side_effect=interrupt)]
+                if unlink_effect is not None:
+                    patches.append(mock.patch("os.unlink", side_effect=unlink_effect))
+                with contextlib.ExitStack() as stack:
+                    for p in patches:
+                        stack.enter_context(p)
+                    with self.assertRaises(KeyboardInterrupt) as ctx:
+                        atomic_write(out, b"new")
+                self.assertIs(ctx.exception, interrupt)
+                self.assertEqual(out.read_bytes(), b"old")
+                leftovers = [p for p in Path(tmp).iterdir() if p.name != "out.json"]
+                self.assertEqual(len(leftovers), want_leftovers)
+                notes = "\n".join(getattr(ctx.exception, "__notes__", []))
+                if want_leftovers:
+                    self.assertIn(str(leftovers[0]), notes)
+                    self.assertIn("拒绝访问", notes)
+                else:
+                    self.assertEqual(notes, "")
+
+
+class TempDirTest(unittest.TestCase):
+    """临时文件建在解析后的实际目标目录（防御性：不依赖 mkstemp 是否做 abspath）。"""
+
+    def test_mkstemp_gets_resolved_parent(self) -> None:
+        real_mkstemp = tempfile.mkstemp
+        seen: list[str] = []
+
+        def spy(*args: object, **kwargs: object) -> tuple[int, str]:
+            seen.append(str(kwargs["dir"]))
+            return real_mkstemp(*args, **kwargs)  # type: ignore[arg-type]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "sub").mkdir()
+            out = Path(tmp) / "sub" / ".." / "out.json"
+            with mock.patch("tempfile.mkstemp", side_effect=spy):
+                atomic_write(out, b"new")
+            resolve = os.path.abspath if os.name == "nt" else os.path.realpath
+            self.assertEqual(seen, [resolve(tmp)])
+            self.assertEqual((Path(tmp) / "out.json").read_bytes(), b"new")
+
+
+def _load_run_eval() -> object:
+    spec = importlib.util.spec_from_file_location("run_eval_script", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class DiscardStdoutTest(unittest.TestCase):
+    """_discard_stdout 在 fileno 或 dup2 失败时也关掉空设备描述符。"""
+
+    def test_devnull_closed_on_failure(self) -> None:
+        run_eval_module = _load_run_eval()
+        bad_stdout = mock.Mock()
+        bad_stdout.fileno.side_effect = ValueError("I/O operation on closed file")
+        cases = [
+            ("fileno 失败", mock.patch.object(sys, "stdout", bad_stdout)),
+            ("dup2 失败", mock.patch("os.dup2", side_effect=OSError(9, "Bad file descriptor"))),
+        ]
+        for name, failure in cases:
+            with self.subTest(name):
+                opened: list[int] = []
+                real_open = os.open
+
+                def spy_open(*args: object, **kwargs: object) -> int:
+                    fd = real_open(*args, **kwargs)  # type: ignore[arg-type]
+                    opened.append(fd)
+                    return fd
+
+                with mock.patch("os.open", side_effect=spy_open), failure:
+                    run_eval_module._discard_stdout()  # type: ignore[attr-defined]
+                self.assertEqual(len(opened), 1)
+                with self.assertRaises(OSError, msg="空设备描述符应已关闭"):
+                    os.fstat(opened[0])
+
+
 class TenThousandTest(unittest.TestCase):
     """1 万条合成基准走完整 CLI：门槛两侧和满分。"""
 
@@ -236,7 +332,14 @@ class TenThousandTest(unittest.TestCase):
         for name, correct, want_code, want_pct in cases:
             with self.subTest(name):
                 start = time.monotonic()
-                proc, report = run_eval(benchmark=self.bench, predictions=self.predictions(correct))
+                try:
+                    proc, report = run_eval(
+                        benchmark=self.bench,
+                        predictions=self.predictions(correct),
+                        timeout=self.MAX_SECONDS,
+                    )
+                except subprocess.TimeoutExpired:
+                    self.fail(f"{name}：超过 {self.MAX_SECONDS} 秒仍未结束")
                 elapsed = time.monotonic() - start
                 self.assertEqual(proc.returncode, want_code, proc.stderr)
                 self.assertLess(elapsed, self.MAX_SECONDS)

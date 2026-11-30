@@ -14,6 +14,8 @@ COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY app ./app
+# 提示词模板（app/translate/prompt.py 按 /srv/prompts 读取）；配置密钥时启动就会加载 translate.v1
+COPY prompts ./prompts
 
 RUN useradd --system --uid 10001 duyu
 USER duyu
