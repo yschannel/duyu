@@ -34,10 +34,12 @@ def run_eval(
     predictions: Path = SAMPLE_PRED,
     baseline: Path | None = None,
     report_path: Path | str | None = AUTO,
+    timeout: float | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], str]:
     """用假模型跑一遍，返回进程结果和报告正文。
 
     report_path 默认写到临时目录；给 None 则不传 --report（报告进标准输出）。
+    timeout 秒内没结束时抛 subprocess.TimeoutExpired（子进程已被杀掉）。
     """
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "report.md" if report_path == AUTO else report_path
@@ -65,6 +67,7 @@ def run_eval(
             encoding="utf-8",
             cwd=REPO_ROOT,
             check=False,
+            timeout=timeout,
         )
         text = report.read_text(encoding="utf-8") if report and report.is_file() else ""
         return proc, text

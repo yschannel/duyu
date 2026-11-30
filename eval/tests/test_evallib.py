@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -12,7 +14,7 @@ if str(SCRIPTS) not in sys.path:
 
 from evallib.baseline import Baseline, compare  # noqa: E402
 from evallib.report import accuracy_pct, meets_bar  # noqa: E402
-from evallib.terms import is_correct  # noqa: E402
+from evallib.terms import EvalError, FakeModel, is_correct  # noqa: E402
 
 
 class MeetsBarTest(unittest.TestCase):
@@ -106,3 +108,86 @@ class JudgeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeModelProvenanceTest(unittest.TestCase):
+    """预测文件由真实适配器生成时带 model_id / prompt_version，报告和基线照实记录。"""
+
+    def load(self, rows: list[dict]) -> FakeModel:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pred.jsonl"
+            path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+            return FakeModel(path)
+
+    def test_provenance(self) -> None:
+        real = {"model_id": "deepseek-flash-0601", "prompt_version": "translate.v1"}
+        cases = [
+            # (说明, 预测行, 期望 model_id, 期望 prompt_version)
+            ("旧格式", [{"id": "a", "output": "x"}], "fake:pred.jsonl", "—"),
+            (
+                "真实适配器",
+                [{"id": "a", "output": "x", **real}, {"id": "b", "output": "", "error": "E"}],
+                "deepseek-flash-0601（预测文件 pred.jsonl）",
+                "translate.v1",
+            ),
+        ]
+        for name, rows, want_model, want_prompt in cases:
+            with self.subTest(name):
+                model = self.load(rows)
+                self.assertEqual(model.model_id, want_model)
+                self.assertEqual(model.prompt_version, want_prompt)
+
+    def test_mixed_provenance_rejected(self) -> None:
+        cases = [
+            ("两个模型", [("m1", "p"), ("m2", "p")]),
+            ("两个提示词版本", [("m", "p1"), ("m", "p2")]),
+            ("只有 model_id", [("m", None)]),
+            ("不是字符串", [(3, "p")]),
+        ]
+        for name, pairs in cases:
+            with self.subTest(name):
+                rows = []
+                for i, (model_id, prompt) in enumerate(pairs):
+                    row: dict = {"id": f"r{i}", "output": "x", "model_id": model_id}
+                    if prompt is not None:
+                        row["prompt_version"] = prompt
+                    rows.append(row)
+                with self.assertRaises(EvalError):
+                    self.load(rows)
+
+    def test_ambiguous_predictions_rejected(self) -> None:
+        """Codex 第 1 轮阻塞③：同一 id 两行、或带来源与不带来源的答案混在一起，都不能打分。"""
+        real = {"model_id": "deepseek-flash", "prompt_version": "translate.v1"}
+        cases = [
+            ("重复 id（旧格式）", [{"id": "a", "output": "x"}, {"id": "a", "output": "y"}]),
+            (
+                "重复 id：先带来源，再不带来源",
+                [{"id": "a", "output": "x", **real}, {"id": "a", "output": "y"}],
+            ),
+            (
+                "带来源的文件里混进不带来源的答案",
+                [{"id": "a", "output": "x", **real}, {"id": "b", "output": "y"}],
+            ),
+        ]
+        for name, rows in cases:
+            with self.subTest(name), self.assertRaises(EvalError):
+                self.load(rows)
+
+    def test_error_rows_and_blank_provenance(self) -> None:
+        """Codex 第 2 轮阻塞②：失败记录不能带答案；来源字段不能是空白。"""
+        real = {"model_id": "deepseek-flash", "prompt_version": "translate.v1"}
+        cases = [
+            (
+                "失败记录带非空答案",
+                [{"id": "a", "output": "x", **real}, {"id": "b", "output": "y", "error": "E"}],
+            ),
+            ("model_id 为空白", [{"id": "a", "output": "x", "model_id": " ", "prompt_version": "p"}]),
+            (
+                "prompt_version 为空",
+                [{"id": "a", "output": "x", "model_id": "m", "prompt_version": ""}],
+            ),
+            ("error 不是字符串", [{"id": "a", "output": "", "error": 3}]),
+        ]
+        for name, rows in cases:
+            with self.subTest(name), self.assertRaises(EvalError):
+                self.load(rows)

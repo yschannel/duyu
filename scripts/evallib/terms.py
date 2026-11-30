@@ -129,6 +129,18 @@ class TermModel(Protocol):
     def translate_term(self, item: TermItem) -> str: ...
 
 
+def _provenance(obj: dict, where: str) -> tuple[str, str]:
+    model_id, prompt_version = obj.get("model_id"), obj.get("prompt_version")
+    if (
+        not isinstance(model_id, str)
+        or not isinstance(prompt_version, str)
+        or not model_id.strip()
+        or not prompt_version.strip()
+    ):
+        raise EvalError(f"{where}: 'model_id' 和 'prompt_version' 要同时给出，且都是非空字符串")
+    return model_id, prompt_version
+
+
 class FakeModel:
     """从预测文件读答案的假模型，用来测试评测流程本身。
 
@@ -140,6 +152,8 @@ class FakeModel:
     def __init__(self, predictions: Path) -> None:
         self.model_id = f"fake:{predictions.name}"
         self._answers: dict[str, str] = {}
+        provenance: set[tuple[str, str]] = set()
+        unattributed: list[str] = []  # 既没有来源、也不是失败记录的行
         for where, obj in read_json_lines(predictions, "预测"):
             if (
                 not isinstance(obj, dict)
@@ -147,7 +161,33 @@ class FakeModel:
                 or not isinstance(obj.get("output"), str)
             ):
                 raise EvalError(f"{where}: 需要字符串字段 'id' 和 'output'")
+            if obj["id"] in self._answers:
+                raise EvalError(f"{where}: id 重复：{obj['id']}（同一条不能有两个答案）")
             self._answers[obj["id"]] = obj["output"]
+            if "error" in obj:
+                # 失败记录只能是空答案（按判错计），不能借 error 带进一个不知来源的答案
+                if not isinstance(obj["error"], str) or obj["output"] != "":
+                    raise EvalError(f"{where}: 失败记录的 'error' 要是字符串，'output' 必须为空")
+            elif "model_id" in obj or "prompt_version" in obj:
+                provenance.add(_provenance(obj, where))
+            else:
+                unattributed.append(where)
+        if provenance and unattributed:
+            raise EvalError(
+                f"{unattributed[0]}: 预测文件带模型来源，但这一行既没有来源也不是失败记录"
+            )
+        self._apply_provenance(provenance, predictions)
+
+    def _apply_provenance(self, provenance: set[tuple[str, str]], predictions: Path) -> None:
+        """真实适配器（evallib/predict.py）写的预测带上游实际返回的模型和提示词版本；
+        同一文件只能来自一个模型、一个提示词版本，报告和基线照实记录。"""
+        if not provenance:
+            return
+        if len(provenance) > 1:
+            raise EvalError(f"预测文件混有多个模型或提示词版本：{sorted(provenance)}")
+        ((model_id, prompt_version),) = provenance
+        self.model_id = f"{model_id}（预测文件 {predictions.name}）"
+        self.prompt_version = prompt_version
 
     def translate_term(self, item: TermItem) -> str:
         return self._answers.get(item.id, "")

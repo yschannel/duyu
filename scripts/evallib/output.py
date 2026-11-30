@@ -10,7 +10,7 @@
    （realpath；abspath 会先消去 `..`，把 link/../x 误当成 ./x）。
 3. 先编码成字节，编码失败时不动任何文件。
 4. 先写同目录的临时文件再 os.replace，失败时旧文件保持原样；临时文件删不掉时
-   仍报原来的错误，并在报错里给出残留的临时文件路径。
+   仍报原来的错误，并在报错里给出残留的临时文件路径；临时文件建在解析后的父目录。
    已知限制：覆盖后的新文件使用所在目录的继承权限，不保留旧文件单独设置的权限
    （标准库无法复制 Windows ACL）。输出只是报告和基线，不含用户原文。
 """
@@ -26,9 +26,13 @@ from evallib.terms import EvalError
 ALLOWED_SAME = {("--write-baseline", "--baseline")}
 
 
+def _resolve(p: Path | str) -> str:
+    """按各平台打开文件时的规则得到绝对路径（见模块说明第 2 条）。"""
+    return os.path.abspath(p) if os.name == "nt" else os.path.realpath(p)
+
+
 def _key(p: Path) -> str:
-    resolve = os.path.abspath if os.name == "nt" else os.path.realpath
-    return os.path.normcase(resolve(p))
+    return os.path.normcase(_resolve(p))
 
 
 def _same(a: Path, b: Path) -> bool:
@@ -79,7 +83,12 @@ def atomic_write(path: Path, data: bytes) -> None:
         raise EvalError(f"输出路径是一个目录：{path}")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+        # 临时文件建在解析后的实际目录：不依赖 mkstemp 自己是否做 abspath（做了的话
+        # POSIX 上 link/../x 会落到别的目录，os.replace 可能跨文件系统）。只解析父目录，
+        # 输出路径本身是符号链接时照旧替换链接，不改对外行为。
+        fd, tmp = tempfile.mkstemp(
+            dir=_resolve(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+        )
     except OSError as exc:
         raise EvalError(f"写入 {path} 失败：{_reason(exc)}") from exc
     try:
