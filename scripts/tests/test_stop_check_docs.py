@@ -75,8 +75,14 @@ class StopCommandLauncherTest(unittest.TestCase):
         self.bash = shutil.which("bash")
         if not self.bash:
             self.skipTest("没有 bash，无法按 Claude Code 的方式运行 hook 命令")
-        self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        if os.name == "nt" and ("system32" in self.bash.lower() or "windowsapps" in self.bash.lower()):
+            self.skipTest(f"找到的是 WSL 的 bash（{self.bash}），不是 Claude Code 用的 Git Bash")
+
+    def _empty_dir(self) -> str:
+        """每个用例一个新目录，避免前一个用例放进去的假 uv 留到下一个用例。"""
+        path = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, path, True)
+        return path
 
     def _run_command(self, path: str, payload: str) -> subprocess.CompletedProcess:
         env = {**os.environ, "PATH": path, "CLAUDE_PROJECT_DIR": str(ROOT)}
@@ -86,23 +92,25 @@ class StopCommandLauncherTest(unittest.TestCase):
         )
 
     def _fake_uv(self, exit_code: int) -> str:
-        fake = Path(self.tmp) / "uv"
-        fake.write_text(f"#!/bin/sh\necho 'fake uv failed' >&2\nexit {exit_code}\n", encoding="utf-8", newline="\n")
+        directory = self._empty_dir()
+        fake = Path(directory) / "uv"
+        fake.write_text(f"#!/bin/sh\necho 'fake uv exit {exit_code}' >&2\nexit {exit_code}\n", encoding="utf-8", newline="\n")
         fake.chmod(0o755)
-        return self.tmp + os.pathsep + os.environ.get("PATH", "")
+        return directory + os.pathsep + os.environ.get("PATH", "")
 
     def test_launcher_failures_do_not_block(self) -> None:
         cases = [
-            ("uv 自己以 2 退出（如找不到 Python 3.12）", lambda: self._fake_uv(2)),
-            ("uv 自己以 1 退出", lambda: self._fake_uv(1)),
-            ("没装 uv", lambda: self.tmp),
+            # (说明, 生成 PATH, stderr 应含：证明失败确实来自这个场景)
+            ("uv 自己以 2 退出（如找不到 Python 3.12）", lambda: self._fake_uv(2), "fake uv exit 2"),
+            ("uv 自己以 1 退出", lambda: self._fake_uv(1), "fake uv exit 1"),
+            ("没装 uv", self._empty_dir, "uv: command not found"),
         ]
-        for name, make_path in cases:
+        for name, make_path, want_stderr in cases:
             for payload in ("{}", json.dumps({"stop_hook_active": True})):
                 with self.subTest(name, payload=payload):
                     result = self._run_command(make_path(), payload)
-                    self.assertNotEqual(result.returncode, 0, "启动失败应当作为非阻塞错误报告出来")
-                    self.assertNotEqual(result.returncode, 2, "退出码 2 会让 Claude Code 每次都拦截")
+                    self.assertEqual(result.returncode, 1, "启动失败应当作为非阻塞错误报告；退出码 2 会让 Claude Code 每次都拦截")
+                    self.assertIn(want_stderr, result.stderr)
                     self.assertNotIn('"block"', result.stdout)
 
 
