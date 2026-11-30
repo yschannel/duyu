@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/eval/benchmark/**)",
+      "Read(**/.env)"
+    ],
+    "ask": [
+      "Edit(/android/core/model/**)",
+      "Edit(/android/core/database/**)",
+      "Edit(/docs/api/**)",
+      "Edit(/eval/benchmark/**)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project --python 3.12 python \"$CLAUDE_PROJECT_DIR/scripts/hooks/stop_check_docs.py\"",
+            "timeout": 120,
+            "statusMessage": "跑 check-docs"
+          }
+        ]
+      }
+    ]
+  }
+}
