@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Claude Code 的 Stop hook：会话每次准备结束时跑一遍 scripts/check-docs.py。
 
-- 通过：退出码 0，什么都不输出。
-- 不通过：把 check-docs 的输出写到 stderr，退出码 2。Claude Code 会把 stderr 交给 Claude，让它先修好再结束。
+- 通过：什么都不输出。
+- 不通过：在 stdout 输出 {"decision": "block", "reason": <check-docs 的输出>}，Claude Code 会把理由交给 Claude，让它先修好再结束。
 - stdin 里 stop_hook_active 为 true（这一轮已经被拦过一次）：直接放行，避免反复拦截。
-只用标准库；配置见 .claude/settings.json。
+脚本自己的退出码永远是 0：拦截只靠 JSON 表达。.claude/settings.json 里的命令再把启动器（uv）的
+任何失败统一改成退出码 1，于是"退出码 2 = 拦截"这条路完全不用，启动失败只会作为非阻塞错误报告出来。
+只用标准库。
 """
 
 from __future__ import annotations
@@ -37,19 +39,18 @@ def already_blocked(raw: str) -> bool:
     return isinstance(payload, dict) and payload.get("stop_hook_active") is True
 
 
-def run(stdin: TextIO, stderr: TextIO, check: Callable[[], subprocess.CompletedProcess]) -> int:
+def run(stdin: TextIO, stdout: TextIO, check: Callable[[], subprocess.CompletedProcess]) -> int:
     if already_blocked(stdin.read()):
         return 0
     result = check()
     if result.returncode == 0:
         return 0
-    stderr.write("scripts/check-docs.py 没有通过，请先修好再结束：\n")
-    stderr.write(result.stdout)
-    stderr.write(result.stderr)
-    return 2
+    reason = "scripts/check-docs.py 没有通过，请先修好再结束：\n" + result.stdout + result.stderr
+    stdout.write(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
+    return 0
 
 
 if __name__ == "__main__":
-    if hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-    sys.exit(run(sys.stdin, sys.stderr, run_check_docs))
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(run(sys.stdin, sys.stdout, run_check_docs))

@@ -8,7 +8,9 @@
       "Edit(/android/core/model/**)",
       "Edit(/android/core/database/**)",
       "Edit(/docs/api/**)",
-      "Edit(/eval/benchmark/**)"
+      "Edit(/backend/app/contract/**)",
+      "Edit(/eval/benchmark/**)",
+      "Bash(*export-api-schemas*)"
     ]
   },
   "hooks": {
@@ -17,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --no-project --python 3.12 python \"$CLAUDE_PROJECT_DIR/scripts/hooks/stop_check_docs.py\"",
+            "command": "uv run --no-project --python 3.12 python \"$CLAUDE_PROJECT_DIR/scripts/hooks/stop_check_docs.py\" || exit 1",
             "timeout": 120,
             "statusMessage": "跑 check-docs"
           }
