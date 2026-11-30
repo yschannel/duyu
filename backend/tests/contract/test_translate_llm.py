@@ -89,9 +89,8 @@ def test_term_mismatch_flag_offsets_are_utf16(monkeypatch: pytest.MonkeyPatch) -
     units = body["segments"][0]["text"].encode("utf-16-le")
     source = units[flag["source_start"] * 2 : flag["source_end"] * 2].decode("utf-16-le")
     assert source == "binary heap"
-    target_units = lines[0]["text"].encode("utf-16-le")
-    target = target_units[flag["target_start"] * 2 : flag["target_end"] * 2].decode("utf-16-le")
-    assert target == "二元堆"
+    # v1 不推断译文位置（精确定位留给 translate.v2）
+    assert (flag["target_start"], flag["target_end"]) == (None, None)
     assert flag["alternatives"] == ["二叉堆"]
 
 

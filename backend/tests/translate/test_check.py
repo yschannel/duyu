@@ -151,7 +151,7 @@ def test_unbound_term_reports_declared_translation(
     assert result.unmatched == ()
 
 
-def test_mismatch_flags_point_at_source_and_declared_target() -> None:
+def test_mismatch_flags_point_at_source_without_target() -> None:
     seg = segment(B1, B2)
     text = "二元堆是一棵完全的二叉树。"
     result = check_terms(seg.bindings, ModelAnswer(text, {1: "二元堆"}))
@@ -159,7 +159,8 @@ def test_mismatch_flags_point_at_source_and_declared_target() -> None:
     assert [f.kind for f in flags] == [SuspectKind.TERM_MISMATCH, SuspectKind.TERM_MISMATCH]
     first, second = flags
     assert (first.source_start, first.source_end) == (B1.start, B1.end)
-    assert (first.target_start, first.target_end) == (0, 3)
+    # v1 不推断译文位置：target 一律为 null（Codex 第 4 轮，精确定位留给 translate.v2）
+    assert (first.target_start, first.target_end) == (None, None)
     assert first.alternatives == ("二叉堆",)
     assert "二叉堆" in first.detail
     assert (second.source_start, second.source_end) == (B2.start, B2.end)
@@ -186,67 +187,62 @@ def test_nested_binding_satisfied_inside_outer(translation: str, want_matched: l
     assert [u.matched for u in result.usage] == want_matched
 
 
-HEAP_TREE = "A heap is a tree."
-
-
 @pytest.mark.parametrize(
-    ("translation", "declared", "want_targets"),
+    ("text", "pairs", "translation", "declared"),
     [
-        # 只有一条疑点、声明的译法只出现一次：可以指向它
-        ("大堆是一棵树", {1: "大堆"}, [(0, 2), (None, None)]),
-        # 声明的译法在译文里出现两次：分不清是哪一次
-        ("大堆和大堆是一棵树", {1: "大堆"}, [(None, None), (None, None)]),
-        # 声明的是另一个已匹配术语的译法：那一处属于别的术语，不能指过去
-        ("树是一棵树", {1: "树"}, [(None, None), (None, None)]),
+        # 声明的译法独立且唯一：v1 也不推断位置
+        ("A heap is a tree.", [("heap", "二叉堆"), ("tree", "树")], "大堆是一棵树", {1: "大堆"}),
+        # 声明的「堆」只在已匹配的「二叉堆」里（第 3 轮阻塞②）
+        (
+            "heap and binary heap",
+            [("binary heap", "二叉堆"), ("heap", "堆")],
+            "堡垒和二叉堆",
+            {2: "堆"},
+        ),
+        # 声明的「堆」其实是没绑定的另一个 heap 的译法（第 4 轮阻塞②）
+        (
+            "binary heap and stack; the heap remains",
+            [("binary heap", "二叉堆"), ("stack", "栈")],
+            "二叉堆；堆保持不变",
+            {2: "堆"},
+        ),
     ],
-    ids=["unique", "declared-twice", "belongs-to-matched-term"],
+    ids=["unique-declared", "inside-claimed", "other-unbound-term"],
 )
-def test_flag_target_only_when_unambiguous(
-    translation: str, declared: dict[int, str], want_targets: list[tuple[int | None, ...]]
+def test_flag_target_is_always_null(
+    text: str, pairs: list[tuple[str, str]], translation: str, declared: dict[int, str]
 ) -> None:
-    seg = segment(
-        binding("heap", "二叉堆", text=HEAP_TREE),
-        binding("tree", "树", text=HEAP_TREE),
-        text=HEAP_TREE,
-    )
+    """按文本推断不出可靠的译文位置；v1 的 TERM_MISMATCH 只给原文区间（Codex 第 4 轮）。"""
+    seg = segment(*(binding(src, tr, text=text) for src, tr in pairs), text=text)
     result = check_terms(seg.bindings, ModelAnswer(translation, declared))
-    assert result.unmatched == (0,)
-    (flag,) = mismatch_flags(seg.bindings, result, translation)
-    assert [(flag.target_start, flag.target_end), (None, None)] == want_targets
-
-
-def test_ambiguous_group_flags_have_no_target() -> None:
-    """Codex 第 2 轮阻塞①：同一译法整组未匹配、两条都声明同一个词时，不能都指向同一处。"""
-    text = "A heap is a tree; every heap has a root."
-    seg = segment(
-        binding("heap", "二叉堆", text=text),
-        binding("heap", "二叉堆", text=text, occurrence=1),
-        text=text,
-    )
-    translation = "大堆是一棵树；每个大堆都有根。"
-    result = check_terms(seg.bindings, ModelAnswer(translation, {1: "大堆", 2: "大堆"}))
-    assert result.unmatched == (0, 1)
     flags = mismatch_flags(seg.bindings, result, translation)
-    assert [(f.target_start, f.target_end) for f in flags] == [(None, None), (None, None)]
+    assert flags
+    assert all((f.target_start, f.target_end) == (None, None) for f in flags)
 
 
-def test_flag_target_avoids_claimed_span() -> None:
-    """Codex 第 3 轮阻塞②：声明的「堆」只出现在已匹配的「二叉堆」里，不能指过去。"""
-    text = "binary heap and heap"
+def test_nested_needs_enough_occurrences_inside_outer() -> None:
+    """Codex 第 4 轮阻塞①：外层里两个内层都要求「二叉树」，外层译法里只有一处时都不算用上。"""
+    text = "complete binary tree and a binary tree"
     seg = segment(
-        binding("binary heap", "二叉堆", text=text),
-        binding("heap", "堆", text=text, occurrence=1),
+        binding(text, "完全二元树和一棵二叉树", text=text),
+        binding("binary tree", "二叉树", text=text),
+        binding("binary tree", "二叉树", text=text, occurrence=1),
         text=text,
     )
-    cases = [
-        ("二叉堆和堡垒", "堆", (None, None)),  # 声明的「堆」只在已匹配的「二叉堆」里
-        ("二叉堆和土丘", "土丘", (4, 6)),  # 声明的译法独立且唯一：照常指向它
-    ]
-    for translation, declared, want in cases:
-        result = check_terms(seg.bindings, ModelAnswer(translation, {2: declared}))
-        assert result.unmatched == (1,)
-        (flag,) = mismatch_flags(seg.bindings, result, translation)
-        assert (flag.target_start, flag.target_end) == want, translation
+    result = check_terms(seg.bindings, ModelAnswer("完全二元树和一棵二叉树", {}))
+    assert [u.matched for u in result.usage] == [True, False, False]
+
+
+def test_nested_unmatched_when_outer_translation_repeats() -> None:
+    """外层译法在译文里出现不止一处：分不清哪一处属于这个外层，内层判为未匹配。"""
+    text = "A complete binary tree."
+    seg = segment(
+        binding("complete binary tree", "完全二叉树", text=text),
+        binding("binary tree", "二叉树", text=text),
+        text=text,
+    )
+    result = check_terms(seg.bindings, ModelAnswer("完全二叉树，即完全二叉树。", {}))
+    assert [u.matched for u in result.usage] == [True, False]
 
 
 @pytest.mark.parametrize(

@@ -1,18 +1,19 @@
 """术语核对与 `TERM_MISMATCH` 疑点（backend-api.md 第 3 节）。
 
-`matched` 由服务端按译文判断，不只信模型自己的声明（准确优先）。核对以**译文区间**为单位认领：
+`matched` 由服务端按译文判断，不只信模型自己的声明（准确优先）。核对以**译文区间**为单位认领，
+判断不了就判未匹配——宁可多标疑点，也不漏标：
 
 1. 顶层绑定（原文区间不在别的绑定里）：各译法在译文里的独立出现，长的译法先占位置，短的只能
    用没被占的出现（「二叉堆」里的「堆」不算 heap）。同一译法被多个绑定要求时要出现相应次数，
-   不够时这一组全部判为未匹配——分不清哪一处没译对，宁可多标，也不指错位置。
+   不够时这一组全部判为未匹配。
 2. 嵌套绑定（原文区间严格落在一个更长的绑定里，如 complete binary tree 里的 binary tree）：
-   只能在**外层已匹配、且外层译法认领到的区间里**找到自己的译法才算用上；外层没译对时，
-   不借用译文别处的出现（Codex 第 3 轮阻塞①）。
-3. 疑点的 target 只指向**没被任何已认领区间占用**、且唯一的一处模型声明的译法；其余情况为
-   null（Codex 第 3 轮阻塞②）。
+   外层必须已匹配、外层译法在译文里**只认领到一处**，且同一外层下要求同一译法的内层，在那一处
+   里出现的次数要够；否则这一组内层全部判为未匹配，不借用译文别处的出现（Codex 第 3、4 轮）。
+3. 疑点只给原文区间，**target 一律为 null**：按文本推断不出可靠的译文位置（Codex 第 2–4 轮
+   都构造出了指错的例子），而契约允许 null。精确定位留给后续的 `translate.v2`
+   （模型在译文里标出术语，服务端按标记核对）。
 
-这仍是按文本推断的对应关系；让模型在译文里也标出术语、按标记精确核对，是后续的
-`translate.v2` 方案。`used_translation` 只记录确实出现在译文里的译法，找不到时为空串。
+`used_translation` 只记录确实出现在译文里的译法，找不到时为空串。
 没有指定译法的绑定（只在评测里出现）记录模型声明且出现在译文里的译法，不触发修复。
 """
 
@@ -31,7 +32,6 @@ Span = tuple[int, int]
 class TermCheck:
     usage: tuple[TermUsage, ...]
     unmatched: tuple[int, ...]  # 有指定译法却没用上的绑定下标
-    claimed: tuple[Span, ...] = ()  # 顶层译法在译文里认领到的区间（码点下标）
 
 
 def _declared(answer: ModelAnswer, n: int) -> str:
@@ -85,72 +85,72 @@ def _top_matched(
     }
 
 
-def _nested_matched(inner: str, text: str, outer_spans: list[Span]) -> bool:
-    """内层译法要落在外层译法认领到的某个区间里（区间里的文字就是外层译法）。"""
-    return any(inner in text[start:end] for start, end in outer_spans)
+def _nested_matched(
+    bindings: tuple[SegmentBinding, ...],
+    parents: list[int | None],
+    claimed: dict[str, list[Span]],
+    top: dict[int, bool],
+    text: str,
+) -> dict[int, bool]:
+    """按（外层, 译法）分组：外层已匹配且只认领到一处，那一处里该译法出现次数够才算用上。"""
+    groups: dict[tuple[int, str], list[int]] = {}
+    for i, b in enumerate(bindings):
+        p = parents[i]
+        if p is not None and b.translation:
+            groups.setdefault((p, b.translation), []).append(i)
+    result: dict[int, bool] = {}
+    for (p, translation), members in groups.items():
+        spans = claimed.get(bindings[p].translation or "", [])
+        ok = (
+            top.get(p, False)
+            and len(spans) == 1
+            and text[spans[0][0] : spans[0][1]].count(translation) >= len(members)
+        )
+        result.update(dict.fromkeys(members, ok))
+    return result
 
 
 def check_terms(bindings: tuple[SegmentBinding, ...], answer: ModelAnswer) -> TermCheck:
     text = answer.translation
     parents = [_parent(bindings, i) for i in range(len(bindings))]
-    top = {b.translation for i, b in enumerate(bindings) if b.translation and parents[i] is None}
-    claimed = _claim(text, top)
-    matched_top = _top_matched(bindings, parents, claimed)
+    top_translations = {
+        b.translation for i, b in enumerate(bindings) if b.translation and parents[i] is None
+    }
+    claimed = _claim(text, top_translations)
+    top = _top_matched(bindings, parents, claimed)
+    nested = _nested_matched(bindings, parents, claimed, top, text)
     usage: list[TermUsage] = []
     unmatched: list[int] = []
     for i, b in enumerate(bindings):
         declared = _declared(answer, i + 1)
-        p = parents[i]
         if b.translation is None:
             matched = bool(declared)
-        elif p is None:
-            matched = matched_top[i]
         else:
-            outer_spans = claimed.get(bindings[p].translation or "", [])
-            matched = matched_top.get(p, False) and _nested_matched(
-                b.translation, text, outer_spans
-            )
+            matched = top[i] if parents[i] is None else nested[i]
+            if not matched:
+                unmatched.append(i)
         used = b.translation if matched and b.translation else declared
-        if b.translation is not None and not matched:
-            unmatched.append(i)
         usage.append(
             TermUsage(term_id=b.term_id, source=b.source, used_translation=used, matched=matched)
         )
-    spans = tuple(s for group in claimed.values() for s in group)
-    return TermCheck(usage=tuple(usage), unmatched=tuple(unmatched), claimed=spans)
-
-
-def _target(
-    used: str, translation: str, check: TermCheck, shared: bool
-) -> Span | tuple[None, None]:
-    if not used or shared:
-        return None, None
-    free = [
-        (start, end)
-        for start, end in _occurrences(translation, used)
-        if not any(start < c_end and c_start < end for c_start, c_end in check.claimed)
-    ]
-    return free[0] if len(free) == 1 else (None, None)
+    return TermCheck(usage=tuple(usage), unmatched=tuple(unmatched))
 
 
 def mismatch_flags(
     bindings: tuple[SegmentBinding, ...], check: TermCheck, translation: str
 ) -> tuple[Flag, ...]:
-    """每个没用上指定译法的绑定一条；target 规则见模块说明第 3 条。"""
-    used_counts = Counter(check.usage[i].used_translation for i in check.unmatched)
+    """每个没用上指定译法的绑定一条，只给原文区间（模块说明第 3 条）。"""
     flags = []
     for i in check.unmatched:
         b = bindings[i]
         expected = b.translation or ""
-        used = check.usage[i].used_translation
-        target_start, target_end = _target(used, translation, check, used_counts[used] > 1)
         flags.append(
             Flag(
                 kind=SuspectKind.TERM_MISMATCH,
                 source_start=b.start,
                 source_end=b.end,
-                target_start=target_start,
-                target_end=target_end,
+                target_start=None,
+                target_end=None,
                 detail=f"译文没有使用指定译法「{expected}」",
                 alternatives=(expected,),
             )
