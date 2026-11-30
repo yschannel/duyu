@@ -172,11 +172,13 @@ def test_mismatch_flags_point_at_source_and_declared_target() -> None:
     [
         # Codex 第 2 轮阻塞①：内层术语嵌在外层术语里，外层译法里本来就含内层译法
         ("一棵完全二叉树", [True, True]),
-        ("一棵完全的二叉树", [False, True]),
-        ("一棵完整二叉树", [False, True]),
+        # 第 3 轮阻塞①：外层没译对时，内层只能在外层译法的区间里认领，不能借用别处的出现
+        ("一棵完全的二叉树", [False, False]),
+        ("一棵完整二叉树", [False, False]),
+        ("完全二元树和一棵二叉树", [False, False]),
         ("一棵完整的树", [False, False]),
     ],
-    ids=["outer-contains-inner", "outer-split", "outer-wrong", "both-wrong"],
+    ids=["outer-contains-inner", "outer-split", "outer-wrong", "borrowed", "both-wrong"],
 )
 def test_nested_binding_satisfied_inside_outer(translation: str, want_matched: list[bool]) -> None:
     seg = segment(binding("complete binary tree", "完全二叉树"), binding("binary tree", "二叉树"))
@@ -226,3 +228,43 @@ def test_ambiguous_group_flags_have_no_target() -> None:
     assert result.unmatched == (0, 1)
     flags = mismatch_flags(seg.bindings, result, translation)
     assert [(f.target_start, f.target_end) for f in flags] == [(None, None), (None, None)]
+
+
+def test_flag_target_avoids_claimed_span() -> None:
+    """Codex 第 3 轮阻塞②：声明的「堆」只出现在已匹配的「二叉堆」里，不能指过去。"""
+    text = "binary heap and heap"
+    seg = segment(
+        binding("binary heap", "二叉堆", text=text),
+        binding("heap", "堆", text=text, occurrence=1),
+        text=text,
+    )
+    cases = [
+        ("二叉堆和堡垒", "堆", (None, None)),  # 声明的「堆」只在已匹配的「二叉堆」里
+        ("二叉堆和土丘", "土丘", (4, 6)),  # 声明的译法独立且唯一：照常指向它
+    ]
+    for translation, declared, want in cases:
+        result = check_terms(seg.bindings, ModelAnswer(translation, {2: declared}))
+        assert result.unmatched == (1,)
+        (flag,) = mismatch_flags(seg.bindings, result, translation)
+        assert (flag.target_start, flag.target_end) == want, translation
+
+
+@pytest.mark.parametrize(
+    ("second", "translation", "want_matched"),
+    [
+        # 完全相同的区间：不算嵌套，各自要求独立出现
+        ("binary heap", "二叉堆", [True, False]),
+        ("binary heap", "二叉堆和堆积", [True, True]),
+        # 部分重叠（不是包含）：不算嵌套
+        ("heap is", "二叉堆", [True, False]),
+        ("heap is", "二叉堆是堆积", [True, True]),
+    ],
+    ids=["same-span-missing", "same-span-both", "partial-missing", "partial-both"],
+)
+def test_same_or_partial_spans_are_not_nested(
+    second: str, translation: str, want_matched: list[bool]
+) -> None:
+    """Codex 第 3 轮后续改进：固定完全相同区间与部分重叠区间的非嵌套行为。"""
+    seg = segment(binding("binary heap", "二叉堆"), binding(second, "堆积"))
+    result = check_terms(seg.bindings, ModelAnswer(translation, {}))
+    assert [u.matched for u in result.usage] == want_matched
