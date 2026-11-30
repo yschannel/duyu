@@ -37,6 +37,9 @@ T-01 交接的待办第 2 条：请 Codex 做"返工风险排查"，找出现在
 **T-05a 审查后的补充（2026-11-28，本人确认 D13）**
 - **D13 译文置信度的范围**：`Translation.confidence` 取值 0..1，和 `TermBinding.confidence` 一致。原契约只给了示例值，没有写范围；T-05a 的 Codex 第三轮审查发现 ±∞ 能原样存取，当时只能先要求有限值。写明范围之后，`core/database` 的 `TranslationEntity` 改用和绑定相同的 0..1 检查。
 
+**T-06 审查后的补充（2026-11-30，本人确认 D14）**
+- **D14 抽取批内段落 ID 唯一**：`POST /v1/terms/extract` 同一批的 `segments[].id` 必须互不相同，重复时整批返回 `BAD_REQUEST`。响应里的 `occurrences` 只用 `segment_id` 指回原文，两段同 ID 时偏移会按另一段的原文换算（T-06 的 Codex 第 1 轮复现："𝑥 key" 与 "xx key" 同 ID，返回的区间切出来是 " ke"）。服务端已在 T-06（PR #44）实现；客户端按阅读顺序分批时本来不会重复，T-12 按这条校验。没选"按位置对应"：响应里的术语跨段合并，没有段落下标可用。`/v1/translate` 逐段输出、不按 ID 查原文，不加这条限制。
+
 具体条文见 `docs/api/data-model.md` 第 1、2、3、5、6 节和 `docs/api/backend-api.md` 第 0、2、3 节。
 
 ## 后果
