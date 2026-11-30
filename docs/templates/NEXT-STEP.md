@@ -16,7 +16,7 @@ agent 可能停在任务分支上，另一个 worktree 的合并也不会出现�
 git fetch origin
 git show origin/main:docs/plan/beta-0.1-issues.md
 git show origin/main:docs/memory/status.md
-git ls-tree -r --name-only origin/main docs/memory/status/ | grep '\.md$' | xargs -I{} git show origin/main:{}   # 每个 PR 一行，按文件名即日期排序
+git ls-tree --name-only origin/main docs/memory/status/ | grep '\.md$' | xargs -I{} git show origin/main:{}   # 每个 PR 一行，按文件名即日期排序（记录只放在目录第一层，check-docs 会拦子目录）
 git ls-tree --name-only origin/main docs/checks/     # 取最新一份，再用 git show 读
 gh pr list --state open
 gh pr list --state merged --base main --limit 200 --json number,title,baseRefName
@@ -29,7 +29,7 @@ gh issue list --state open --limit 200 --json number,title    # 主推荐已有�
 - **[人] 任务**（如 T-08、T-22、T-23）：有一个**标题以 `[T-xx]` 开头**的 issue 已关闭，关闭原因为 completed（`gh` 返回 `COMPLETED`，大小写不敏感地比较）。人验收后用 `gh issue close <编号> --reason completed` 或网页上的 "Close as completed" 关闭。同号的 PR 合并不算。[人] 任务的配套 PR（如 T-08 提交标注数据）只写 `Refs #`，不写 `Closes #`，免得合并时 GitHub 自动把 issue 关成 completed、跳过人工验收；agent 给出这类 PR 时要检查这一点。
 - 例外：T-01 已由 PR #14 完成，直接计为完成。
 
-PR 合并即视为人已验收，**不需要再开 PR 去 `status.md` 补"已验收"**。
+PR 合并即视为人已验收，**不需要再开 PR 去 status 记录补"已验收"**。
 
 ## 怎么算（四步都要做，分别写进输出）
 

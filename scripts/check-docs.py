@@ -21,8 +21,11 @@ RECORD_LIMITS = {"docs/memory/lessons.md": 20}
 STATUS_PATH = "docs/memory/status.md"
 STATUS_DIR = "docs/memory/status/"
 STATUS_LIMIT = 30
+# 2026-11-30 改为每 PR 一个文件时 status.md 旧表格的条数：只能因记忆修剪变少，不能再追加
+STATUS_LEGACY_ROWS = 26
 STATUS_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})-[a-z0-9][a-z0-9-]*\.md$")
 STATUS_ROW = re.compile(r"^\|\s*(\d{4}-\d{2}-\d{2})\s*\|.*\|$")
+UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 INDEX_PATH = "docs/INDEX.md"
 INDEX_ENTRY = re.compile(r"^\s*-\s+`(docs/[^`\s]+)`")
 FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
@@ -63,26 +66,43 @@ def status_record_count(status_md: str, files: list[str]) -> int:
 
 
 def status_file_errors(path: str, text: str) -> list[str]:
-    """一个 status 记录文件：名为 YYYY-MM-DD-<小写主题>.md，只有一行表格记录，行首日期与文件名一致。"""
-    name = Path(path).name
-    name_match = STATUS_NAME.match(name)
+    """一个 status 记录文件：直接放在 status 目录下，名为 YYYY-MM-DD-<小写主题>.md，
+    只有一行至少四列的表格记录（\\| 不算分列），以换行结尾，行首日期与文件名一致。"""
+    rel = path[len(STATUS_DIR):] if path.startswith(STATUS_DIR) else path
+    if "/" in rel:
+        return [f"status 记录文件必须直接放在 {STATUS_DIR} 下，不能放进子目录：{path}"]
+    name_match = STATUS_NAME.match(rel)
     if not name_match:
         return [f"status 记录文件名不符合 YYYY-MM-DD-<小写字母、数字、连字符>.md：{path}"]
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if len(lines) != 1:
         return [f"status 记录文件必须正好一行，实际 {len(lines)} 行：{path}"]
+    if not text.endswith("\n"):
+        return [f"status 记录文件必须以换行结尾（逐个 git show 拼接时才不会连成一行）：{path}"]
     row = STATUS_ROW.match(lines[0])
-    if not row or len(lines[0].strip("|").split("|")) < 4:
+    if not row or len(UNESCAPED_PIPE.split(lines[0].strip("|"))) < 4:
         return [f"status 记录不是 | 日期 | issue | 状态 | 备注 | 格式的表格行：{path}"]
     if row.group(1) != name_match.group(1):
         return [f"status 记录的日期 {row.group(1)} 与文件名日期 {name_match.group(1)} 不一致：{path}"]
     return []
 
 
+def legacy_table_errors(status_md: str) -> list[str]:
+    rows = table_records(status_md)
+    if rows > STATUS_LEGACY_ROWS:
+        return [
+            f"{STATUS_PATH} 的旧表格有 {rows} 条，超过冻结时的 {STATUS_LEGACY_ROWS} 条：新记录要写成 "
+            f"{STATUS_DIR} 下的单独文件，不能再往 {STATUS_PATH} 追加"
+        ]
+    return []
+
+
 def check_status(errors: list[str], files: list[str]) -> None:
     for path in _status_files(files):
         errors.extend(status_file_errors(path, read_text(path) or ""))
-    count = status_record_count(read_text(STATUS_PATH) or "", files)
+    status_md = read_text(STATUS_PATH) or ""
+    errors.extend(legacy_table_errors(status_md))
+    count = status_record_count(status_md, files)
     if count > STATUS_LIMIT:
         errors.append(f"status 记录共 {count} 条，超过 {STATUS_LIMIT} 条，需要做记忆修剪（压缩成阶段摘要）")
 
