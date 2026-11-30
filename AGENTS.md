@@ -55,7 +55,7 @@ uv run scripts/run-eval.py --suite terms --model <模型> --baseline eval/baseli
 5. **自证**：运行第 3 节的相关命令；涉及界面的改动附 Roborazzi 截图测试和手动操作截图（T-29 落地后改为运行 `verify-android.sh`）；涉及提示词或模型的改动运行 `run-eval.py` 并附分数对比。
 6. **开 PR**：属于某个 T 任务的 PR，标题以 `[T-xx]` 开头；agent 任务正文写 `Closes #<issue>`，**[人] 任务的配套 PR 只写 `Refs #<issue>`**（不能让合并自动关闭 issue，必须由人验收后手动关闭；CI 的 `check-pr` 会拦）；不属于任何 T 任务的文档 PR 不要用这个前缀（下一步推荐靠这个前缀判断完成）；按 `.github/pull_request_template.md` 填写，附上证据。没有证据的 PR 视为未完成。PR 合并即视为人已验收，不另开 PR 补记录。
 7. **交接**：任务没做完就结束会话、上下文快用完、换工具或模型、有未提交的改动时，按 `docs/templates/HANDOFF.md` 写交接记录（见第 9 节）。任务已完成并且 PR 里有证据时，不用另写交接。
-8. **更新记忆**：每个 PR 在 `docs/memory/status/` 下**新建一个文件、只写一行**（直接放在该目录下，文件名 `YYYY-MM-DD-<本 PR 分支名>.md`：日期取第一次新建那天，之后跨日修改也不改名；分支名转小写、`/` 换成 `-`，分支名不重复，所以并行的 PR 不会撞名。内容是一行 `| 日期 | issue | 状态 | 备注 |`，以换行结尾）：第一次提交时新建，之后各轮审查和修复都原地改这一行（过程写在 PR 评论里，不另起行）；不往 `status.md` 里追加，免得并行的 PR 在 GitHub 上互相冲突；新增了用户可见功能时，更新 `docs/memory/feature-map.md`。
+8. **更新记忆**：每个 PR 在 `docs/memory/status/` 下**新建一个文件、只写一行**（直接放在该目录下，文件名 `YYYY-MM-DD-<本 PR 分支名>.md`：日期取第一次新建那天，之后跨日修改也不改名；分支名转小写，`a-z`、`0-9` 以外的字符都换成 `-`；极少数情况下两个分支换出同名（如 `docs/x` 与 `docs-x`），GitHub 会显示冲突，给自己的文件名加个后缀即可。内容是一行 `| 日期 | issue | 状态 | 备注 |`，以换行结尾）：第一次提交时新建，之后各轮审查和修复都原地改这一行（过程写在 PR 评论里，不另起行）；不往 `status.md` 里追加，免得并行的 PR 在 GitHub 上互相冲突；新增了用户可见功能时，更新 `docs/memory/feature-map.md`。
 9. **交给 Codex**：需要 Codex 审查或排查时，在回复最后附一段可直接复制的提示词（按 `docs/templates/CODEX-PROMPT.md`），自带全部背景，并要求按回传块格式回复。
 10. **推荐下一步**：**先收尾，再推荐**。Codex 对本 PR 的结论是"可以合并"后，只做收尾：问人实际工时、写进本 PR 的 status 记录、清掉合并前的事项；等 PR 合并、当前任务完全结束后，或人问"下一步做什么"时，才按 `docs/templates/NEXT-STEP.md` 的规则算出推荐，附 issue 草稿和开工提示词。人回复"放行"后再用 `gh issue create` 建 issue。只提议、不改计划：降档、调顺序、加任务由人拍板。
 
@@ -106,7 +106,7 @@ uv run scripts/run-eval.py --suite terms --model <模型> --baseline eval/baseli
 
 ## 8. 记忆与规则文件的写法
 
-- `docs/memory/status.md` 只放当前阶段、下一个节点和各阶段摘要；每个 PR 的记录在 `docs/memory/status/`（每 PR 一个文件）。两处合计最多 30 条记录；阶段结束时把记录压缩成一行摘要写进 `status.md`，删掉对应的记录文件。
+- `docs/memory/status.md` 只放当前阶段、下一个节点和各阶段摘要，不能有表格行；每个 PR 的记录在 `docs/memory/status/`（每 PR 一个文件），最多 30 条；阶段结束时把记录压缩成一行摘要写进 `status.md`，删掉对应的记录文件。
 - `docs/memory/lessons.md`：最多 20 条。一条教训能变成 lint、测试或本文件的规则时，变过去，然后从这里删掉。
 - 本文件不超过 200 行；任何子目录（不论多深）的 `AGENTS.md` 不超过 40 行。`scripts/check-docs.py` 会检查这些上限。
 - `lessons.md`、`feature-map.md` 只在末尾追加新行（配置了 git union 合并，本地合并时两边的行都保留；GitHub 网页上仍会显示冲突，在本地合并一次 `origin/main` 再推送）；status 记录每 PR 一个文件，不会冲突。修改或删除旧行、旧记录文件只在记忆修剪时做（例外：本 PR 自己追加、尚未合并的那一行或记录文件可以原地改）。记忆更新和代码放在同一个 PR 里。

@@ -34,6 +34,9 @@ class StatusFileTest(unittest.TestCase):
         ("文件名有大写", "2026-11-30-T-09b.md", ROW + NL, False),
         ("文件名有中文", "2026-11-30-排期.md", ROW + NL, False),
         ("文件名有空格", "2026-11-30-t 09b.md", ROW + NL, False),
+        ("文件名用全角数字", "２０２６-11-30-wide.md", ROW.replace("2026", "２０２６") + NL, False),
+        ("行内日期用全角数字", "2026-11-30-wide.md", ROW.replace("2026", "２０２６") + NL, False),
+        ("文件名有点和下划线", "2026-11-30-docs-status_fix.v2.md", ROW + NL, False),
         ("不是 .md", "2026-11-30-t-09b.txt", ROW + NL, False),
         ("空文件", "2026-11-30-t-09b.md", NL, False),
         ("两行记录", "2026-11-30-t-09b.md", ROW + NL + ROW + NL, False),
@@ -66,23 +69,19 @@ class StatusCountTest(unittest.TestCase):
         self.assertEqual(check_docs.status_record_count(self.TABLE, [DIR + ".gitkeep"]), 3)
 
 
-class LegacyTableTest(unittest.TestCase):
-    """status.md 里的旧表格只能减少（记忆修剪），不能再追加。"""
+class StatusMdTest(unittest.TestCase):
+    """status.md 只放阶段和摘要，不能有任何表格行（记录一律在 status 目录下）。"""
 
-    @staticmethod
-    def _table(rows: int) -> str:
-        return "| 日期 | issue | 状态 | 备注 |\n|---|---|---|---|\n" + (ROW + NL) * rows
+    def test_no_table_passes(self) -> None:
+        text = "# 当前状态\n\n**阶段**：第 2 周\n\n**上一阶段**：摘要\n"
+        self.assertEqual(check_docs.status_md_errors(text), [])
 
-    def test_at_limit_passes(self) -> None:
-        self.assertEqual(check_docs.legacy_table_errors(self._table(check_docs.STATUS_LEGACY_ROWS)), [])
-
-    def test_fewer_rows_after_pruning_pass(self) -> None:
-        self.assertEqual(check_docs.legacy_table_errors(self._table(0)), [])
-
-    def test_appending_a_row_fails(self) -> None:
-        errors = check_docs.legacy_table_errors(self._table(check_docs.STATUS_LEGACY_ROWS + 1))
-        self.assertTrue(errors)
-        self.assertTrue(any("docs/memory/status/" in e for e in errors))
+    def test_any_table_row_fails(self) -> None:
+        for text in (ROW + NL, "| 日期 | issue |\n|---|---|\n", "  " + ROW + NL):
+            with self.subTest(text):
+                errors = check_docs.status_md_errors(text)
+                self.assertTrue(errors)
+                self.assertTrue(any("docs/memory/status/" in e for e in errors))
 
 
 if __name__ == "__main__":

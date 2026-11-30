@@ -16,7 +16,7 @@ agent 可能停在任务分支上，另一个 worktree 的合并也不会出现�
 git fetch origin
 git show origin/main:docs/plan/beta-0.1-issues.md
 git show origin/main:docs/memory/status.md
-git ls-tree --name-only origin/main docs/memory/status/ | grep '\.md$' | xargs -I{} git show origin/main:{}   # 每个 PR 一行，按文件名即日期排序（记录只放在目录第一层，check-docs 会拦子目录）
+git -c core.quotePath=false ls-tree --name-only origin/main docs/memory/status/ | grep '\.md$' | xargs -I{} git show origin/main:{}   # 每个 PR 一行，按文件名即日期排序（记录只放在目录第一层，check-docs 会拦子目录）
 git ls-tree --name-only origin/main docs/checks/     # 取最新一份，再用 git show 读
 gh pr list --state open
 gh pr list --state merged --base main --limit 200 --json number,title,baseRefName

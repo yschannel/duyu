@@ -17,14 +17,13 @@ ROOT = Path(__file__).resolve().parent.parent
 ROOT_AGENTS_LIMIT = 200
 SUB_AGENTS_LIMIT = 40
 RECORD_LIMITS = {"docs/memory/lessons.md": 20}
-# status：status.md 里阶段摘要下的旧表格 + docs/memory/status/ 下每个 PR 一个文件，合计计数
+# status：docs/memory/status/ 下每个 PR 一个文件、一行记录；status.md 只放阶段与摘要，不能有表格行
 STATUS_PATH = "docs/memory/status.md"
 STATUS_DIR = "docs/memory/status/"
 STATUS_LIMIT = 30
-# 2026-11-30 改为每 PR 一个文件时 status.md 旧表格的条数：只能因记忆修剪变少，不能再追加
-STATUS_LEGACY_ROWS = 26
-STATUS_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})-[a-z0-9][a-z0-9-]*\.md$")
-STATUS_ROW = re.compile(r"^\|\s*(\d{4}-\d{2}-\d{2})\s*\|.*\|$")
+# 只认 ASCII：\d 会匹配全角数字，所以写成 [0-9]
+STATUS_NAME = re.compile(r"^([0-9]{4}-[0-9]{2}-[0-9]{2})-[a-z0-9][a-z0-9-]*\.md$")
+STATUS_ROW = re.compile(r"^\|\s*([0-9]{4}-[0-9]{2}-[0-9]{2})\s*\|.*\|$")
 UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 INDEX_PATH = "docs/INDEX.md"
 INDEX_ENTRY = re.compile(r"^\s*-\s+`(docs/[^`\s]+)`")
@@ -87,13 +86,10 @@ def status_file_errors(path: str, text: str) -> list[str]:
     return []
 
 
-def legacy_table_errors(status_md: str) -> list[str]:
-    rows = table_records(status_md)
-    if rows > STATUS_LEGACY_ROWS:
-        return [
-            f"{STATUS_PATH} 的旧表格有 {rows} 条，超过冻结时的 {STATUS_LEGACY_ROWS} 条：新记录要写成 "
-            f"{STATUS_DIR} 下的单独文件，不能再往 {STATUS_PATH} 追加"
-        ]
+def status_md_errors(status_md: str) -> list[str]:
+    """status.md 只放阶段、下一个节点和阶段摘要，不能有任何表格行。"""
+    if any(line.lstrip().startswith("|") for line in status_md.splitlines()):
+        return [f"{STATUS_PATH} 里不能有表格行：每条记录写成 {STATUS_DIR} 下的单独文件"]
     return []
 
 
@@ -101,7 +97,7 @@ def check_status(errors: list[str], files: list[str]) -> None:
     for path in _status_files(files):
         errors.extend(status_file_errors(path, read_text(path) or ""))
     status_md = read_text(STATUS_PATH) or ""
-    errors.extend(legacy_table_errors(status_md))
+    errors.extend(status_md_errors(status_md))
     count = status_record_count(status_md, files)
     if count > STATUS_LIMIT:
         errors.append(f"status 记录共 {count} 条，超过 {STATUS_LIMIT} 条，需要做记忆修剪（压缩成阶段摘要）")
