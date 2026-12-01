@@ -62,8 +62,10 @@ def source_env() -> dict[str, str]:
     """读源仓库用的环境：保留继承的设置（和本次 check-docs 读的是同一个仓库），但禁止部分克隆按需下载对象。
 
     否则缺 blob 时 cat-file 会去远端抓取、往源仓库写 pack；禁止后缺对象就报错，走"基线未知、照旧拦截"。
+    两道开关：GIT_NO_LAZY_FETCH 只有 Git 2.44 起才认，旧版会悄悄忽略；GIT_ALLOW_PROTOCOL 设成空
+    禁止所有传输协议，旧版也认。这三条命令只读本地对象库，本来就不需要联网。
     """
-    return {**inherited_env(), "GIT_NO_LAZY_FETCH": "1"}
+    return {**inherited_env(), "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""}
 
 
 def isolated_env() -> dict[str, str]:

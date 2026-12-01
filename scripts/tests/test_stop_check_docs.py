@@ -240,19 +240,40 @@ class MainErrorsTest(unittest.TestCase):
         self.assertIsNone(hook.main_errors(self.repo))
         self.assertEqual(self._leftovers(), [])
 
-    def test_partial_clone_never_fetches_into_source_repo(self) -> None:
-        # 部分克隆里本地缺 blob：读基线不能按需下载、往源仓库写 pack，缺对象就返回未知、照旧拦截
+    def _partial_clone(self) -> Path:
         self._git("config", "uploadpack.allowFilter", "true")
         clone = self.repo.parent / f"partial-{self.repo.name}"
         self.addCleanup(shutil.rmtree, clone, True)
-        self._git("clone", "-q", "--no-checkout", "--filter=blob:none", self.repo.as_uri(), str(clone))
+        self._git(
+            "clone", "-q", "--origin", "origin", "--no-checkout", "--filter=blob:none", self.repo.as_uri(), str(clone),
+        )
         self._git("update-ref", "refs/remotes/origin/main", "refs/remotes/origin/HEAD", cwd=clone)
+        return clone
+
+    def _assert_no_fetch(self, clone: Path) -> None:
         git_dir = clone / ".git"
         before = {str(p.relative_to(git_dir)) for p in git_dir.rglob("*") if p.is_file()}
         self.assertIsNone(hook.main_errors(clone))
         after = {str(p.relative_to(git_dir)) for p in git_dir.rglob("*") if p.is_file()}
         self.assertEqual(after - before, set(), "源仓库不能多出按需下载的对象")
         self.assertEqual(self._leftovers(), [])
+
+    def test_partial_clone_never_fetches_into_source_repo(self) -> None:
+        # 部分克隆里本地缺 blob：读基线不能按需下载、往源仓库写 pack，缺对象就返回未知、照旧拦截
+        self._assert_no_fetch(self._partial_clone())
+
+    def test_partial_clone_never_fetches_even_if_git_ignores_no_lazy_fetch(self) -> None:
+        # Git 2.44 之前不认识 GIT_NO_LAZY_FETCH，会悄悄忽略它；去掉这个变量模拟旧版，仍然不能下载
+        clone = self._partial_clone()
+        real_env = hook.source_env
+
+        def old_git_env() -> dict[str, str]:
+            env = real_env()
+            env.pop("GIT_NO_LAZY_FETCH", None)
+            return env
+
+        with mock.patch.object(hook, "source_env", old_git_env):
+            self._assert_no_fetch(clone)
 
     def test_truncated_cat_file_output_makes_baseline_unknown(self) -> None:
         real_git = hook._git
