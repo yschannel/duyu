@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -114,9 +115,9 @@ FAKE_CHECK_DOCS = "\n".join([
 
 
 class MainErrorsTest(unittest.TestCase):
-    """在临时 git 仓库里验证：把 origin/main 用 git archive 解到本仓库 git 目录下的私有目录，跑那边自己的 check-docs。
+    """在临时 git 仓库里验证：按 origin/main 的 blob 原样写出快照，跑那边自己的 check-docs。
 
-    不用 git worktree：不留登记、不执行检出钩子、清理只碰自己的私有目录。
+    对源仓库只读；快照里的 git 与环境隔离；只删本次新建的目录。
     """
 
     def _git(self, *args: str, cwd: Path | None = None) -> str:
@@ -127,31 +128,33 @@ class MainErrorsTest(unittest.TestCase):
             self.skipTest("没有 git")
         self.repo = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.repo, True)
+        self.tmp = Path(tempfile.mkdtemp())  # 快照落到这里，方便断言有没有残留
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        patcher = mock.patch.object(tempfile, "tempdir", str(self.tmp))
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self._git("init", "-q")
         self._git("config", "user.email", "t@example.invalid")
         self._git("config", "user.name", "t")
         (self.repo / "scripts").mkdir()
         (self.repo / "scripts" / "check-docs.py").write_text(FAKE_CHECK_DOCS, encoding="utf-8")
         (self.repo / "errors.txt").write_text("old\n", encoding="utf-8")
-        self._git("add", ".")
-        self._git("commit", "-q", "-m", "base")
-        self._git("update-ref", "refs/remotes/origin/main", "HEAD")
-
-    def _area(self, root: Path | None = None) -> Path:
-        # 用 git 自己解析出的绝对路径，不依赖被测代码的 snapshot_area
-        return Path(self._git("rev-parse", "--absolute-git-dir", cwd=root).strip()) / "check-docs-main"
-
-    def _area_children(self) -> list[str]:
-        area = self._area()
-        return sorted(p.name for p in area.iterdir()) if area.exists() else []
+        self._commit_main("base")
 
     def _commit_main(self, message: str) -> None:
         self._git("add", "-A")
         self._git("commit", "-q", "-m", message)
         self._git("update-ref", "refs/remotes/origin/main", "HEAD")
 
+    def _leftovers(self) -> list[str]:
+        return sorted(p.name for p in self.tmp.iterdir())
+
     def _registered(self) -> int:
         return len([l for l in self._git("worktree", "list", "--porcelain").splitlines() if l.startswith("worktree ")])
+
+    def _git_dir_files(self) -> dict[str, bytes]:
+        git_dir = self.repo / ".git"
+        return {str(p.relative_to(git_dir)): p.read_bytes() for p in git_dir.rglob("*") if p.is_file()}
 
     def test_reads_errors_from_main_not_from_working_tree(self) -> None:
         (self.repo / "errors.txt").write_text("old\nnew\n", encoding="utf-8")
@@ -164,81 +167,62 @@ class MainErrorsTest(unittest.TestCase):
         (self.repo / ".anon-words").write_text("secret-word", encoding="utf-8")
         self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
 
-    def test_leaves_nothing_behind(self) -> None:
-        hook.main_errors(self.repo)
-        self.assertEqual(self._area_children(), [])
-        self.assertEqual(self._registered(), 1, "不应该留下 worktree 登记")
-
-    def test_git_hooks_never_run(self) -> None:
-        marker = self.repo / "hook-ran"
-        for name in ("post-checkout", "post-merge", "reference-transaction"):
-            script = self.repo / ".git" / "hooks" / name
-            script.write_text(f"#!/bin/sh\ntouch '{marker.as_posix()}'\nexit 1\n", encoding="utf-8", newline="\n")
-            script.chmod(0o755)
+    def test_leaves_nothing_behind_and_source_repo_untouched(self) -> None:
+        before = self._git_dir_files()
         self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
-        self.assertFalse(marker.exists(), "跑 main 时不应执行仓库里的 git 钩子")
+        self.assertEqual(self._leftovers(), [], "git 生成的只读文件也要删干净")
+        self.assertEqual(self._registered(), 1, "不应该留下 worktree 登记")
+        self.assertEqual(self._git_dir_files(), before, "源仓库的 .git 一个字节都不能变")
+
+    def test_inherited_git_env_cannot_touch_source_repo(self) -> None:
+        # 在 git 钩子等场景下，hook 可能继承指向源仓库的 GIT_DIR / GIT_WORK_TREE / GIT_INDEX_FILE
+        (self.repo / ".gitignore").write_text(".anon-words\n", encoding="utf-8")
+        self._commit_main("ignore anon words")
+        (self.repo / ".anon-words").write_text("secret-word", encoding="utf-8")
+        git_dir = self.repo / ".git"
+        before = self._git_dir_files()
+        env = {"GIT_DIR": str(git_dir), "GIT_WORK_TREE": str(self.repo), "GIT_INDEX_FILE": str(git_dir / "index")}
+        with mock.patch.dict(os.environ, env):
+            self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
+        self.assertEqual(self._git_dir_files(), before, "源仓库的索引和对象都不能被快照改动")
+
+    def test_repo_and_global_git_hooks_never_run(self) -> None:
+        marker = self.tmp.parent / f"hook-ran-{self.tmp.name}"
+        self.addCleanup(lambda: marker.unlink(missing_ok=True))
+        body = f"#!/bin/sh\ntouch '{marker.as_posix()}'\nexit 1\n"
+        global_hooks = self.repo.parent / f"global-hooks-{self.repo.name}"
+        global_hooks.mkdir()
+        self.addCleanup(shutil.rmtree, global_hooks, True)
+        for folder in (self.repo / ".git" / "hooks", global_hooks):
+            for name in ("post-checkout", "post-index-change", "reference-transaction"):
+                (folder / name).write_text(body, encoding="utf-8", newline="\n")
+                (folder / name).chmod(0o755)
+        global_config = global_hooks / "gitconfig"
+        global_config.write_text(f"[core]\n\thooksPath = {global_hooks.as_posix()}\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(global_config)}):
+            self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
+        self.assertFalse(marker.exists(), "跑 main 时不应执行任何 git 钩子")
 
     def test_timeout_returns_none_and_cleans_up(self) -> None:
         slow = FAKE_CHECK_DOCS.replace("import sys", "import sys, time\ntime.sleep(30)")
         (self.repo / "scripts" / "check-docs.py").write_text(slow, encoding="utf-8")
-        self._git("commit", "-q", "-am", "slow")
-        self._git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self._commit_main("slow")
         self.assertIsNone(hook.main_errors(self.repo, timeout=2))
-        self.assertEqual(self._area_children(), [])
+        self.assertEqual(self._leftovers(), [])
 
     def test_unknown_without_origin_main(self) -> None:
         self._git("update-ref", "-d", "refs/remotes/origin/main")
         self.assertIsNone(hook.main_errors(self.repo))
-        self.assertEqual(self._area_children(), [])
+        self.assertEqual(self._leftovers(), [])
 
-    def test_cleanup_only_touches_old_entries_in_its_private_area(self) -> None:
-        area = self._area()
-        area.mkdir(parents=True)
-        old, new = area / "111-old", area / "222-new"
-        old.mkdir()
-        new.mkdir()
-        outside = Path(tempfile.mkdtemp(prefix="check-docs-main-"))
-        self.addCleanup(shutil.rmtree, outside, True)
-        old_time = 1_000_000_000  # 2001 年，远早于阈值
-        for path in (old, outside):
-            os.utime(path, (old_time, old_time))
-        hook.cleanup_snapshots(area)
-        self.assertFalse(old.exists(), "上次被强制终止留下的快照要清掉")
-        self.assertTrue(new.exists(), "刚建的可能是同一 worktree 里另一个会话正在用的，不能删")
-        self.assertTrue(outside.exists(), "私有目录以外的东西一律不碰")
-
-    def test_each_worktree_has_its_own_area(self) -> None:
-        linked = Path(tempfile.mkdtemp()) / "linked"
-        self.addCleanup(shutil.rmtree, linked.parent, True)
-        self._git("worktree", "add", "--detach", "-q", str(linked), "HEAD")
-        self.assertNotEqual(self._area(), self._area(linked))
-        self.assertEqual(hook.snapshot_area(linked), self._area(linked))
-        self.assertEqual(hook.main_errors(linked), {"ERROR old"})
-
-    def test_refuses_area_that_is_a_link_and_touches_nothing_outside(self) -> None:
-        outside = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, outside, True)
-        victim = outside / "old-dir"
-        victim.mkdir()
-        (victim / "keep.txt").write_text("x", encoding="utf-8")
-        os.utime(victim, (1_000_000_000, 1_000_000_000))
-        area = self._area()
-        if os.name == "nt":  # Windows 上建符号链接要管理员权限，目录联接不用
-            subprocess.run(["cmd", "/c", "mklink", "/J", str(area), str(outside)], check=True, capture_output=True)
-        else:
-            area.symlink_to(outside, target_is_directory=True)
-        self.addCleanup(os.unlink if os.name != "nt" else os.rmdir, area)
-        self.assertIsNone(hook.main_errors(self.repo))
-        self.assertTrue((victim / "keep.txt").exists(), "私有目录是链接时不能跟过去删东西")
-        self.assertEqual(sorted(p.name for p in outside.iterdir()), ["old-dir"], "也不能在链接目标里建快照")
-
-    def test_export_ignore_makes_baseline_unknown(self) -> None:
-        # git archive 会按 export-ignore 丢文件，快照和 main 不一致时不能拿它当基线
+    def test_export_attributes_do_not_change_snapshot(self) -> None:
+        # 快照按 blob 原样写出：export-ignore 不丢文件，export-subst 不改内容
+        (self.repo / "errors.txt").write_text("old\n$Format:x$\n", encoding="utf-8")
         (self.repo / "doc.md").write_text("x\n", encoding="utf-8")
-        (self.repo / ".gitattributes").write_text("doc.md export-ignore\n", encoding="utf-8")
-        self._commit_main("export-ignore")
-        self.assertIsNone(hook.main_errors(self.repo))
-        self.assertEqual(self._area_children(), [])
+        (self.repo / "expect.txt").write_text("doc.md\n", encoding="utf-8")
+        (self.repo / ".gitattributes").write_text("errors.txt export-subst\ndoc.md export-ignore\n", encoding="utf-8")
+        self._commit_main("export attributes")
+        self.assertEqual(hook.main_errors(self.repo), {"ERROR old", "ERROR $Format:x$"})
 
     def test_tracked_but_ignored_files_are_seen_by_main_check(self) -> None:
         (self.repo / ".gitignore").write_text("*.log\n", encoding="utf-8")
@@ -247,6 +231,21 @@ class MainErrorsTest(unittest.TestCase):
         self._git("add", "-f", "keep.log")
         self._commit_main("tracked ignored file")
         self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
+
+    def test_submodule_makes_baseline_unknown(self) -> None:
+        head = self._git("rev-parse", "HEAD").strip()
+        self._git("update-index", "--add", "--cacheinfo", f"160000,{head},sub")
+        self._git("commit", "-q", "-m", "gitlink")
+        self._git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.assertIsNone(hook.main_errors(self.repo))
+        self.assertEqual(self._leftovers(), [])
+
+    def test_linked_worktree_works(self) -> None:
+        linked = self.repo.parent / f"linked-{self.repo.name}"
+        self.addCleanup(shutil.rmtree, linked, True)
+        self._git("worktree", "add", "--detach", "-q", str(linked), "HEAD")
+        self.assertEqual(hook.main_errors(linked), {"ERROR old"})
+        self.assertEqual(self._leftovers(), [])
 
 
 def _stop_command() -> str:
