@@ -1,0 +1,1 @@
+| 2026-12-01 | 规则 | 已实现 | 对照 Claude Code 最佳实践补 AGENTS.md：第 3 节补规则脚本测试命令、Windows 本机统一用 `uv run --no-project --python 3.12 python`（`python3` 是应用商店占位程序）、注明 Stop hook 会自动跑 check-docs，新增"只跑一个测试"的 pytest / gradle / unittest 写法；第 8 节约定 status 记录里留给以后的事项一律写成"待办：…（去处：…）"，修剪时搜一个词（#61 因写法不统一漏过一条）；待本人审阅合并 |
