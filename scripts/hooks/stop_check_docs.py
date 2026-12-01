@@ -8,7 +8,8 @@
   - 全是 main 上已有的：只输出 {"systemMessage": …} 提醒，不拦截，免得每轮都被别人的问题拦一次。
   - main 那边跑不出来（没有 origin/main、超时、有子模块、文件名写不出来等）、输出里认不出 ERROR 行、
     或检查器往 stderr 写了东西（崩溃，已有的 ERROR 不能掩盖它）：照旧拦截，宁可多拦。
-- main 的快照：对源仓库只做只读的 rev-parse、ls-tree、cat-file，按 blob 原样写进本次新建的系统临时目录
+- main 的快照：对源仓库只做只读的 rev-parse、ls-tree、cat-file（禁止部分克隆按需下载对象），
+  按 blob 原样写进本次新建的系统临时目录，逐段校验 cat-file 输出的长度
   （没有 export-ignore / export-subst / 换行转换）；快照里 git init 后用 update-index --index-info 直接
   登记 main 的文件清单（不写对象文件，已跟踪但被 .gitignore 匹配的文件也能被 ls-files 列出）。
   快照里的 git 和检查器都去掉继承的 GIT_* 环境变量、不读全局和系统 git 配置，碰不到源仓库，也不执行钩子。
@@ -53,9 +54,21 @@ def error_lines(output: str) -> set[str]:
     return {line.strip() for line in output.splitlines() if line.startswith("ERROR")}
 
 
+def inherited_env() -> dict[str, str]:
+    return dict(os.environ)
+
+
+def source_env() -> dict[str, str]:
+    """读源仓库用的环境：保留继承的设置（和本次 check-docs 读的是同一个仓库），但禁止部分克隆按需下载对象。
+
+    否则缺 blob 时 cat-file 会去远端抓取、往源仓库写 pack；禁止后缺对象就报错，走"基线未知、照旧拦截"。
+    """
+    return {**inherited_env(), "GIT_NO_LAZY_FETCH": "1"}
+
+
 def isolated_env() -> dict[str, str]:
     """快照里用的环境：去掉 GIT_DIR、GIT_INDEX_FILE 等继承变量，不读全局和系统配置（钩子、fsmonitor、autocrlf）。"""
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env = {k: v for k, v in inherited_env().items() if not k.upper().startswith("GIT_")}
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
     return env
 
@@ -75,7 +88,7 @@ def _safe_parts(name: str) -> list[str]:
 
 def write_snapshot(root: Path, commit: str, tree: Path, left: Callable[[], float]) -> bytes:
     """把 commit 的每个 blob 原样写进 tree，返回 ls-tree -z 的原始清单（之后直接交给 update-index）。"""
-    listing = _git(root, "ls-tree", "-r", "-z", "--full-tree", commit, timeout=left())
+    listing = _git(root, "ls-tree", "-r", "-z", "--full-tree", commit, timeout=left(), env=source_env())
     entries: list[tuple[list[str], str]] = []
     for record in filter(None, listing.split(b"\0")):
         meta, name = record.split(b"\t", 1)
@@ -83,7 +96,8 @@ def write_snapshot(root: Path, commit: str, tree: Path, left: Callable[[], float
         if kind != "blob":
             raise ValueError(f"不是普通文件（如子模块）：{name!r}")
         entries.append((_safe_parts(name.decode("utf-8")), sha))
-    blobs = _git(root, "cat-file", "--batch", timeout=left(), input="".join(f"{s}\n" for _, s in entries).encode())
+    request = "".join(f"{s}\n" for _, s in entries).encode()
+    blobs = _git(root, "cat-file", "--batch", timeout=left(), env=source_env(), input=request)
     pos = 0
     for parts, sha in entries:
         newline = blobs.index(b"\n", pos)
@@ -91,11 +105,15 @@ def write_snapshot(root: Path, commit: str, tree: Path, left: Callable[[], float
         if got_sha != sha or kind != "blob":
             raise ValueError(f"cat-file 返回的不是预期的 blob：{sha}")
         start, end = newline + 1, newline + 1 + int(size)
+        if blobs[end:end + 1] != b"\n":  # 每段内容后面必须正好跟一个换行，否则输出被截断或错位
+            raise ValueError(f"cat-file 输出长度不对：{sha}")
         target = tree.joinpath(*parts)
         target.parent.mkdir(parents=True, exist_ok=True)
         with open(target, "xb") as handle:  # x：只新建，不覆盖、不跟随已有的任何东西
             handle.write(blobs[start:end])
         pos = end + 1
+    if pos != len(blobs):
+        raise ValueError("cat-file 输出里有多余内容")
     return listing
 
 
@@ -111,7 +129,8 @@ def main_errors(root: Path = ROOT, timeout: float = MAIN_TIMEOUT) -> set[str] | 
 
     tree: Path | None = None
     try:
-        commit = _git(root, "rev-parse", "--verify", "-q", "origin/main^{commit}", timeout=left()).decode().strip()
+        commit = _git(root, "rev-parse", "--verify", "-q", "origin/main^{commit}", timeout=left(), env=source_env())
+        commit = commit.decode("ascii").strip()
         tree = Path(tempfile.mkdtemp(prefix=SNAPSHOT_PREFIX))
         listing = write_snapshot(root, commit, tree, left)
         env = isolated_env()

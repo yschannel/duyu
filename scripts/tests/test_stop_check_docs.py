@@ -182,7 +182,7 @@ class MainErrorsTest(unittest.TestCase):
         git_dir = self.repo / ".git"
         before = self._git_dir_files()
         env = {"GIT_DIR": str(git_dir), "GIT_WORK_TREE": str(self.repo), "GIT_INDEX_FILE": str(git_dir / "index")}
-        with mock.patch.dict(os.environ, env):
+        with mock.patch.object(hook, "inherited_env", return_value={**os.environ, **env}):
             self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
         self.assertEqual(self._git_dir_files(), before, "源仓库的索引和对象都不能被快照改动")
 
@@ -199,7 +199,7 @@ class MainErrorsTest(unittest.TestCase):
                 (folder / name).chmod(0o755)
         global_config = global_hooks / "gitconfig"
         global_config.write_text(f"[core]\n\thooksPath = {global_hooks.as_posix()}\n", encoding="utf-8")
-        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(global_config)}):
+        with mock.patch.object(hook, "inherited_env", return_value={**os.environ, "GIT_CONFIG_GLOBAL": str(global_config)}):
             self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
         self.assertFalse(marker.exists(), "跑 main 时不应执行任何 git 钩子")
 
@@ -238,6 +238,31 @@ class MainErrorsTest(unittest.TestCase):
         self._git("commit", "-q", "-m", "gitlink")
         self._git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.assertIsNone(hook.main_errors(self.repo))
+        self.assertEqual(self._leftovers(), [])
+
+    def test_partial_clone_never_fetches_into_source_repo(self) -> None:
+        # 部分克隆里本地缺 blob：读基线不能按需下载、往源仓库写 pack，缺对象就返回未知、照旧拦截
+        self._git("config", "uploadpack.allowFilter", "true")
+        clone = self.repo.parent / f"partial-{self.repo.name}"
+        self.addCleanup(shutil.rmtree, clone, True)
+        self._git("clone", "-q", "--no-checkout", "--filter=blob:none", self.repo.as_uri(), str(clone))
+        self._git("update-ref", "refs/remotes/origin/main", "refs/remotes/origin/HEAD", cwd=clone)
+        git_dir = clone / ".git"
+        before = {str(p.relative_to(git_dir)) for p in git_dir.rglob("*") if p.is_file()}
+        self.assertIsNone(hook.main_errors(clone))
+        after = {str(p.relative_to(git_dir)) for p in git_dir.rglob("*") if p.is_file()}
+        self.assertEqual(after - before, set(), "源仓库不能多出按需下载的对象")
+        self.assertEqual(self._leftovers(), [])
+
+    def test_truncated_cat_file_output_makes_baseline_unknown(self) -> None:
+        real_git = hook._git
+
+        def truncated(cwd: Path, *args: str, **kwargs: object) -> bytes:
+            out = real_git(cwd, *args, **kwargs)
+            return out[:-3] if args[:1] == ("cat-file",) else out
+
+        with mock.patch.object(hook, "_git", truncated):
+            self.assertIsNone(hook.main_errors(self.repo))
         self.assertEqual(self._leftovers(), [])
 
     def test_linked_worktree_works(self) -> None:
