@@ -4,10 +4,20 @@ package app.ferry.core.domain.pdf
 class PageBuilder(private val number: Int) {
     private val runs = mutableListOf<TextRun>()
 
-    /** 一行一个 run；width 为空时按"字数 × 字号 × 0.5"估算。 */
-    fun line(text: String, x: Float, y: Float, size: Float = BODY, bold: Boolean = false, width: Float? = null) {
+    /** 一行一个 run；width 为空时按"字数 × 字号 × 0.5"估算。测试 DSL 用具名参数和默认值，参数多一些更好读。 */
+    @Suppress("LongParameterList")
+    fun line(
+        text: String,
+        x: Float,
+        y: Float,
+        size: Float = BODY,
+        bold: Boolean = false,
+        width: Float? = null,
+        mono: Boolean = false,
+        font: String = ""
+    ) {
         val w = width ?: (text.length * size * 0.5f)
-        runs += TextRun(text, x, y, x + w, y + size, size, bold)
+        runs += TextRun(text, x, y, x + w, y + size, size, bold, mono, font)
     }
 
     /** 一行按单词拆成多个 run（模拟逐词输出的适配层），词距 3pt。 */
@@ -24,6 +34,7 @@ class PageBuilder(private val number: Int) {
      * 一个段落：除最后一行外都排满到 right，最后一行按字数估宽。返回下一行的 y。
      * indent 只作用于首行（LaTeX 默认的首行缩进分段）。
      */
+    @Suppress("LongParameterList")
     fun paragraph(
         y: Float,
         vararg lines: String,
@@ -39,6 +50,16 @@ class PageBuilder(private val number: Int) {
             val width = if (i < lines.lastIndex) right - start else null
             line(text, start, cursor, size, bold, width)
             cursor += size * LEADING
+        }
+        return cursor
+    }
+
+    /** 等宽代码行：每行一个 run，行距同正文。返回下一行的 y。 */
+    fun code(y: Float, vararg lines: String, x: Float = LEFT + 20f): Float {
+        var cursor = y
+        for (text in lines) {
+            line(text, x + (text.length - text.trimStart().length) * BODY * 0.5f, cursor, mono = true)
+            cursor += BODY * LEADING
         }
         return cursor
     }

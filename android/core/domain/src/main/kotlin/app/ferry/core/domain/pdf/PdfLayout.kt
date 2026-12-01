@@ -22,19 +22,18 @@ data class TextRun(
     val right: Float,
     val bottom: Float,
     val fontSize: Float,
-    val bold: Boolean
+    val bold: Boolean,
+    /** 等宽字体（代码）。 */
+    val monospace: Boolean = false,
+    /** 字体名（去掉子集前缀），只用来比较"和正文是不是同一种字体"；拿不到时为空。 */
+    val font: String = ""
 )
 
 /** 一页：number 从 1 开始；runs 的顺序不重要，阅读顺序由本包重新排。 */
 data class PdfPage(val number: Int, val width: Float, val height: Float, val runs: List<TextRun>)
 
 /** 计算段落 ID 所需的文档信息（data-model.md 第 1 节）。 */
-data class DocumentMeta(
-    val docId: String,
-    val courseId: String,
-    val contentHash: String,
-    val parserVersion: Int
-)
+data class DocumentMeta(val docId: String, val courseId: String, val contentHash: String, val parserVersion: Int)
 
 sealed interface SegmentationResult {
     data class Parsed(val segments: List<Segment>) : SegmentationResult
@@ -42,4 +41,5 @@ sealed interface SegmentationResult {
     data class Unsupported(val reason: UnsupportedReason) : SegmentationResult
 }
 
-enum class UnsupportedReason { SCANNED, TOO_MANY_PAGES, ENCRYPTED }
+/** 暂不支持的原因：扫描件（无文本层）、超过 [MAX_PAGES] 页、加密、文件损坏或不是 PDF。 */
+enum class UnsupportedReason { SCANNED, TOO_MANY_PAGES, ENCRYPTED, UNREADABLE }

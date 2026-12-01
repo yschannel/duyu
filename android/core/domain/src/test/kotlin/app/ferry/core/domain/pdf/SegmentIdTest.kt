@@ -23,11 +23,11 @@ class SegmentIdTest {
     private val goldens = listOf(
         Golden(1, course1, "ch3/sec2/p5", "A binary heap is a tree.", "4e2cb86e1018a7c8"),
         // 空白合并、去首尾空白（含 U+00A0、换行）后与上一条同 ID
-        Golden(1, course1, "ch3/sec2/p5", "  A  binary heap\n is a tree.  ", "4e2cb86e1018a7c8"),
+        Golden(1, course1, "ch3/sec2/p5", "  A  binary\u00A0heap\n is a tree.  ", "4e2cb86e1018a7c8"),
         Golden(2, course1, "ch3/sec2/p5", "A binary heap is a tree.", "69997a390310e8f1"),
         Golden(1, course2, "ch3/sec2/p5", "A binary heap is a tree.", "d056bb6057593652"),
         // 版本号写成十进制、不补零；补充平面字符按 UTF-8 编码
-        Golden(12, course1, "ch1/sec0/p1", "𝑥 = 2 · y", "7a9fe0b2c2449703")
+        Golden(12, course1, "ch1/sec0/p1", "\uD835\uDC65 = 2 \u00B7 y", "7a9fe0b2c2449703")
     )
 
     @Test

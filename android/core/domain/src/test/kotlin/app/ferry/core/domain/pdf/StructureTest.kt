@@ -3,8 +3,12 @@ package app.ferry.core.domain.pdf
 import app.ferry.core.model.SegmentRole
 import app.ferry.core.model.SegmentRole.BODY
 import app.ferry.core.model.SegmentRole.CAPTION
+import app.ferry.core.model.SegmentRole.CODE
+import app.ferry.core.model.SegmentRole.DEFINITION
+import app.ferry.core.model.SegmentRole.FORMULA
 import app.ferry.core.model.SegmentRole.HEADING
 import app.ferry.core.model.SegmentRole.LIST_ITEM
+import app.ferry.core.model.SegmentRole.THEOREM
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -64,16 +68,77 @@ class StructureTest {
             listOf(
                 page(1) {
                     var y = paragraph(100f, "Figure 1.1: A binary heap.")
-                    y = paragraph(y, "• First item in a list.")
-                    y = paragraph(y, "• Second item.")
-                    paragraph(y + 10f, "A data struc-", "ture with eﬃcient ops.")
+                    y = paragraph(y, "\u2022 First item in a list.")
+                    y = paragraph(y, "\u2022 Second item.")
+                    paragraph(y + 10f, "A data struc-", "ture with e\uFB03cient ops.")
                 }
             ),
             listOf(
                 Expected(CAPTION, "Figure 1.1: A binary heap.", "ch0/sec0/p1"),
-                Expected(LIST_ITEM, "• First item in a list.", "ch0/sec0/p2"),
-                Expected(LIST_ITEM, "• Second item.", "ch0/sec0/p3"),
+                Expected(LIST_ITEM, "\u2022 First item in a list.", "ch0/sec0/p2"),
+                Expected(LIST_ITEM, "\u2022 Second item.", "ch0/sec0/p3"),
                 Expected(BODY, "A data structure with efficient ops.", "ch0/sec0/p4")
+            )
+        ),
+        Case(
+            "Chapter N 与章名合并；代码块保留换行；定理、定义；公式与图内碎片",
+            listOf(
+                page(1) {
+                    line("Chapter 3", 72f, 80f, size = 14f)
+                    line("Hash Tables", 72f, 110f, size = 17f)
+                    var y = paragraph(150f, "A hash table maps keys to slots.")
+                    y += 10f
+                    line("merge", 72f, y)
+                    line("h2", 100f, y, mono = true)
+                    line("with", 115f, y)
+                    line("h1.left", 140f, y, mono = true)
+                    line("or", 180f, y)
+                    line("h1.right:", 195f, y, mono = true)
+                    y = code(y + 12f, "int hash(Object x) {", "  return x.hashCode();", "}")
+                    y = paragraph(y + 6f, "Theorem 3.1. A lookup takes constant expected time.")
+                    y = paragraph(y, "Definition 3.2. The load factor is n divided by m.")
+                    y = paragraph(y + 10f, "h <= log n .")
+                    y = paragraph(y + 10f, "as required.")
+                    y = paragraph(y + 10f, "17 26 4")
+                    paragraph(y + 10f, "Figure 3.1: A hash table.")
+                }
+            ),
+            listOf(
+                Expected(HEADING, "Chapter 3 Hash Tables", "ch1/sec0/p1"),
+                Expected(BODY, "A hash table maps keys to slots.", "ch1/sec0/p2"),
+                // 行内夹着等宽标识符的正文行不是代码：等宽字符不到 80%
+                Expected(BODY, "merge h2 with h1.left or h1.right:", "ch1/sec0/p3"),
+                Expected(CODE, "int hash(Object x) {\nreturn x.hashCode();\n}", "ch1/sec0/p4"),
+                Expected(THEOREM, "Theorem 3.1. A lookup takes constant expected time.", "ch1/sec0/p5"),
+                Expected(DEFINITION, "Definition 3.2. The load factor is n divided by m.", "ch1/sec0/p6"),
+                // 不足 3 个单词、含数学符号的行是公式（不翻译）；没有数学符号的短句仍是正文
+                Expected(FORMULA, "h <= log n .", "ch1/sec0/p7"),
+                Expected(BODY, "as required.", "ch1/sec0/p8"),
+                // 图里的纯数字标注不丢，记为 FORMULA
+                Expected(FORMULA, "17 26 4", "ch1/sec0/p9"),
+                Expected(CAPTION, "Figure 3.1: A hash table.", "ch1/sec0/p10")
+            )
+        ),
+        Case(
+            "与正文同字号、不加粗、但换了字体的编号行是标题；列表项的悬挂缩进续行不切开",
+            listOf(
+                page(1) {
+                    paragraph(100f, "Body text set in the serif face fills this line.", right = 540f, size = 10f)
+                    line("1.1 Summary", 72f, 125f, font = "Sans")
+                    paragraph(145f, "(a) absorb(h): add all the elements of the heap h to this heap,", right = 540f)
+                    line("emptying h in the process.", 90f, 157f)
+                    paragraph(175f, "After the list.", indent = 15f)
+                }
+            ),
+            listOf(
+                Expected(BODY, "Body text set in the serif face fills this line.", "ch0/sec0/p1"),
+                Expected(HEADING, "1.1 Summary", "ch0/sec1/p1"),
+                Expected(
+                    LIST_ITEM,
+                    "(a) absorb(h): add all the elements of the heap h to this heap, emptying h in the process.",
+                    "ch0/sec1/p2"
+                ),
+                Expected(BODY, "After the list.", "ch0/sec1/p3")
             )
         )
     )

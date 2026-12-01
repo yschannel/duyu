@@ -43,7 +43,8 @@ class SegmenterContractTest {
     fun segmentFieldsFollowTheContract() {
         val segments = parse(pages)
         segments.forEachIndexed { index, s ->
-            val expectedId = segmentId(testMeta.parserVersion, testMeta.courseId, testMeta.contentHash, s.structurePath, s.text)
+            val expectedId =
+                segmentId(testMeta.parserVersion, testMeta.courseId, testMeta.contentHash, s.structurePath, s.text)
             assertEquals(expectedId, s.id)
             assertEquals(index, s.order)
             assertEquals(testMeta.docId, s.docId)
@@ -53,7 +54,12 @@ class SegmenterContractTest {
         assertEquals(listOf(1, 1, 2), segments.map { it.page })
     }
 
-    private data class ScanCase(val name: String, val textPages: Int, val totalPages: Int, val expected: SegmentationResult?)
+    private data class ScanCase(
+        val name: String,
+        val textPages: Int,
+        val totalPages: Int,
+        val expected: SegmentationResult?
+    )
 
     @Test
     fun scannedOrOversizedDocumentsAreUnsupported() {
@@ -69,8 +75,11 @@ class SegmenterContractTest {
         for (case in cases) {
             val input = (1..case.totalPages).map { n ->
                 page(n) {
-                    if (n <= case.textPages) paragraph(100f, "Page $n has a real text layer.", indent = 15f)
-                    else line("   ", 72f, 100f)
+                    if (n <= case.textPages) {
+                        paragraph(100f, "Page $n has a real text layer.", indent = 15f)
+                    } else {
+                        line("   ", 72f, 100f)
+                    }
                 }
             }
             val result = PdfSegmenter.segment(input, testMeta)

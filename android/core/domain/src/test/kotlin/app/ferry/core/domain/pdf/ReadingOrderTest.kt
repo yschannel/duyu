@@ -3,6 +3,7 @@ package app.ferry.core.domain.pdf
 import app.ferry.core.model.SegmentRole
 import app.ferry.core.model.SegmentRole.BODY
 import app.ferry.core.model.SegmentRole.FOOTNOTE
+import app.ferry.core.model.SegmentRole.FORMULA
 import app.ferry.core.model.SegmentRole.HEADING
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -17,7 +18,12 @@ class ReadingOrderTest {
             listOf(
                 page(1) {
                     line("1 Introduction", 72f, 100f, size = 16f, bold = true)
-                    val y = paragraph(140f, "Data structures organize data so that operations are", "fast and memory stays small.")
+                    val y =
+                        paragraph(
+                            140f,
+                            "Data structures organize data so that operations are",
+                            "fast and memory stays small."
+                        )
                     paragraph(y, "A second paragraph starts with an indent and", "ends on this line.", indent = 15f)
                 }
             ),
@@ -40,7 +46,7 @@ class ReadingOrderTest {
             ),
             listOf(
                 BODY to "Binary heaps store items in an array and keep the heap property after every update.",
-                BODY to "x = y + 1 (1.1)",
+                FORMULA to "x = y + 1 (1.1)",
                 BODY to "The next paragraph follows the equation."
             )
         ),
@@ -49,8 +55,15 @@ class ReadingOrderTest {
             listOf(
                 page(1) {
                     line("A Two Column Title", 200f, 60f, size = 16f, bold = true)
-                    val y = paragraph(100f, "Left column first paragraph line one", "goes on to finish here.", right = 300f)
-                    paragraph(y, "Left second paragraph begins and runs", "until the column ends and", right = 300f, indent = 12f)
+                    val y =
+                        paragraph(100f, "Left column first paragraph line one", "goes on to finish here.", right = 300f)
+                    paragraph(
+                        y,
+                        "Left second paragraph begins and runs",
+                        "until the column ends and",
+                        right = 300f,
+                        indent = 12f
+                    )
                     val r = paragraph(100f, "continues in the right column.", x = 312f, right = 540f)
                     paragraph(r, "Right column has its own paragraph", "with a second line.", x = 312f, indent = 12f)
                 }
@@ -58,7 +71,8 @@ class ReadingOrderTest {
             listOf(
                 HEADING to "A Two Column Title",
                 BODY to "Left column first paragraph line one goes on to finish here.",
-                BODY to "Left second paragraph begins and runs until the column ends and continues in the right column.",
+                BODY to "Left second paragraph begins and runs until the column ends and " +
+                    "continues in the right column.",
                 BODY to "Right column has its own paragraph with a second line."
             )
         ),
@@ -83,7 +97,8 @@ class ReadingOrderTest {
                 }
             ),
             listOf(
-                BODY to "First page text that ends without a period so it continues onto the second page and ends here.",
+                BODY to "First page text that ends without a period so it continues " +
+                    "onto the second page and ends here.",
                 BODY to "Another paragraph on page two.",
                 BODY to "Third page paragraph."
             )
@@ -103,6 +118,82 @@ class ReadingOrderTest {
             listOf(BODY to "Page one body.", BODY to "Page two body.")
         ),
         Case(
+            "双栏页：页眉被栏缝切成两段也按整行去掉；页码落在底部 8%–10% 之间",
+            (1..2).map { n ->
+                page(n) {
+                    line("${n + 11}   Lists", 72f, 40f, size = 9f)
+                    line("Section 1.1", 400f, 40f, size = 9f)
+                    paragraph(100f, "Left column text on page $n", "ends here.", right = 300f)
+                    paragraph(
+                        100f,
+                        "Right column text on page $n",
+                        "continues on a second line.",
+                        x = 312f,
+                        indent = 12f
+                    )
+                    line("${n + 4}", 300f, 715f, size = 9f)
+                }
+            },
+            (1..2).flatMap { n ->
+                listOf(
+                    BODY to "Left column text on page $n ends here.",
+                    BODY to "Right column text on page $n continues on a second line."
+                )
+            }
+        ),
+        Case(
+            "只出现一次的页眉：字号比正文小也去掉",
+            listOf(
+                page(1) {
+                    line("Discussion and Exercises   Section 1.3", 72f, 40f, size = 8f)
+                    paragraph(
+                        100f,
+                        "The only page of this short section has a body",
+                        "that is longer than its running head."
+                    )
+                }
+            ),
+            listOf(BODY to "The only page of this short section has a body that is longer than its running head.")
+        ),
+        Case(
+            "上标比本行顶得高、按顶边排序时单独成行：并回所在行，不切断段落",
+            listOf(
+                page(1) {
+                    line("The bound holds for all integers", 72f, 100f, width = 468f)
+                    line("and n", 72f, 114f)
+                    line("′", 97.5f, 110.2f, size = 6f, width = 2f)
+                    line("< m holds.", 103f, 114f)
+                }
+            ),
+            listOf(BODY to "The bound holds for all integers and n′ < m holds.")
+        ),
+        Case(
+            "根号这类比本行高、不含字母数字的符号单独成行：并回所在行的原位置",
+            listOf(
+                page(1) {
+                    line("The space is O(", 72f, 100f, width = 75f)
+                    line("√", 147f, 92f, size = 12f, width = 6f)
+                    line("n) in total.", 153f, 100f)
+                }
+            ),
+            listOf(BODY to "The space is O(√n) in total.")
+        ),
+        Case(
+            "页面下部公式里的小字号下标不是脚注：下面还有正文，留在原位",
+            listOf(
+                page(1) {
+                    paragraph(600f, "The sum over all terms is")
+                    line("i=0", 200f, 614f, size = 7f)
+                    paragraph(630f, "which completes the proof.")
+                }
+            ),
+            listOf(
+                BODY to "The sum over all terms is",
+                FORMULA to "i=0",
+                BODY to "which completes the proof."
+            )
+        ),
+        Case(
             "脚注：内容流里在前也排到正文之后，不打断跨页段落",
             listOf(
                 page(1) {
@@ -116,7 +207,9 @@ class ReadingOrderTest {
                 }
             ),
             listOf(
-                BODY to "Body text on page one mentions a fact that needs a note and keeps going on the next page until it ends.",
+                BODY to
+                    "Body text on page one mentions a fact that needs a note and keeps going " +
+                    "on the next page until it ends.",
                 FOOTNOTE to "1 The note explains the fact."
             )
         )
