@@ -6,6 +6,9 @@ import kotlin.math.roundToInt
 private const val FOOTNOTE_ZONE = 0.75f
 private const val FOOTNOTE_SIZE_RATIO = 0.85f
 
+// 脚注号最多 2 个字符（1、12、*、†）
+private const val MAX_MARKER_CHARS = 2
+
 // 正文字号按 0.5pt 取整后统计字数最多的那个；没有文字时的兜底值
 private const val SIZE_BUCKETS_PER_PT = 2
 private const val DEFAULT_BODY_SIZE = 10f
@@ -38,7 +41,8 @@ internal fun orderBlocks(pages: List<PageLines>, bodySize: Float): List<Block> {
     }
     val margins = Margins(all)
     val paragraphs = groupParagraphs(body, margins)
-    val notesByPage = notes.groupBy { it.page }.mapValues { (_, lines) -> groupParagraphs(lines, margins) }
+    val notesByPage = notes.groupBy { it.page }
+        .mapValues { (_, lines) -> attachMarkers(groupParagraphs(lines, margins)) }
     val anchor = footnoteAnchors(pages.map { it.page.number }, paragraphs)
 
     val out = mutableListOf<Block>()
@@ -53,6 +57,25 @@ internal fun orderBlocks(pages: List<PageLines>, bodySize: Float): List<Block> {
     }
     return out
 }
+
+/** 只有脚注号（如上标的 1、*）的段落并进它后面的那条脚注：脚注号整个高于脚注正文时会单独成行。 */
+private fun attachMarkers(notes: List<List<Line>>): List<List<Line>> {
+    val out = mutableListOf<List<Line>>()
+    var pending: List<Line> = emptyList()
+    for (note in notes) {
+        if (isMarkerOnly(note)) {
+            pending = pending + note
+        } else {
+            out += pending + note
+            pending = emptyList()
+        }
+    }
+    if (pending.isNotEmpty()) out += pending
+    return out
+}
+
+private fun isMarkerOnly(note: List<Line>): Boolean =
+    note.joinToString("") { it.text }.trim().let { it.length <= MAX_MARKER_CHARS && it.none { ch -> ch.isLetter() } }
 
 private fun isFootnoteLine(line: Line, pageHeight: Float, bodySize: Float): Boolean =
     line.top > FOOTNOTE_ZONE * pageHeight && line.fontSize <= FOOTNOTE_SIZE_RATIO * bodySize

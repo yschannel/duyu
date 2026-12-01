@@ -197,7 +197,9 @@ class ReadingOrderTest {
             "脚注：内容流里在前也排到正文之后，不打断跨页段落",
             listOf(
                 page(1) {
-                    line("1 The note explains the fact.", 72f, 720f, size = 8f)
+                    // 上标脚注号整个高于脚注正文、不重叠，会单独成行；要并回它后面的脚注
+                    line("1", 72f, 714f, size = 5f)
+                    line("The note explains the fact.", 76f, 720f, size = 8f)
                     paragraph(100f, "Body text on page one mentions a fact", "that needs a note and keeps going")
                     line("5", 300f, 750f, size = 9f)
                 },
