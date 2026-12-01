@@ -91,7 +91,7 @@ class StopCheckDocsTest(unittest.TestCase):
                     self.assertIn(want_text, message["systemMessage"])
 
 
-# 临时仓库里的假 check-docs：errors.txt 每行一条错误；本机的 .anon-words 存在时多报一条
+# 临时仓库里的假 check-docs：errors.txt 每行一条错误；所在目录有 .anon-words 时多报一条
 FAKE_CHECK_DOCS = "\n".join([
     "import sys",
     "from pathlib import Path",
@@ -108,10 +108,13 @@ FAKE_CHECK_DOCS = "\n".join([
 
 
 class MainErrorsTest(unittest.TestCase):
-    """在临时 git 仓库里验证：在 origin/main 的临时 worktree 里跑那边自己的 check-docs，拿到 ERROR 行，用完就清理。"""
+    """在临时 git 仓库里验证：把 origin/main 用 git archive 解到本仓库 git 目录下的私有目录，跑那边自己的 check-docs。
 
-    def _git(self, *args: str) -> str:
-        return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout
+    不用 git worktree：不留登记、不执行检出钩子、清理只碰自己的私有目录。
+    """
+
+    def _git(self, *args: str, cwd: Path | None = None) -> str:
+        return subprocess.run(["git", *args], cwd=cwd or self.repo, check=True, capture_output=True, text=True).stdout
 
     def setUp(self) -> None:
         if not shutil.which("git"):
@@ -128,32 +131,37 @@ class MainErrorsTest(unittest.TestCase):
         self._git("commit", "-q", "-m", "base")
         self._git("update-ref", "refs/remotes/origin/main", "HEAD")
 
+    def _area_children(self) -> list[str]:
+        area = hook.snapshot_area(self.repo)
+        return sorted(p.name for p in area.iterdir()) if area.exists() else []
+
+    def _registered(self) -> int:
+        return len([l for l in self._git("worktree", "list", "--porcelain").splitlines() if l.startswith("worktree ")])
+
     def test_reads_errors_from_main_not_from_working_tree(self) -> None:
         (self.repo / "errors.txt").write_text("old\nnew\n", encoding="utf-8")
         self._git("commit", "-q", "-am", "branch adds an error")
         (self.repo / "errors.txt").write_text("old\nnew\nuncommitted\n", encoding="utf-8")
         self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
 
-    def _registered(self) -> int:
-        return len([l for l in self._git("worktree", "list", "--porcelain").splitlines() if l.startswith("worktree ")])
-
     def test_local_anon_words_is_never_copied_to_main(self) -> None:
-        # 词表不进仓库，也不复制到临时目录：main 那边看不到它，匿名错误一律算新错误（宁可多拦）
+        # 词表不进仓库，也不复制到快照：main 那边看不到它，匿名错误一律算新错误（宁可多拦）
         (self.repo / ".anon-words").write_text("secret-word", encoding="utf-8")
         self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
 
-    def test_temporary_worktree_is_removed(self) -> None:
+    def test_leaves_nothing_behind(self) -> None:
         hook.main_errors(self.repo)
-        self.assertEqual(self._registered(), 1)
+        self.assertEqual(self._area_children(), [])
+        self.assertEqual(self._registered(), 1, "不应该留下 worktree 登记")
 
-    def test_failing_git_hook_neither_runs_nor_leaves_registration(self) -> None:
+    def test_git_hooks_never_run(self) -> None:
         marker = self.repo / "hook-ran"
-        hooks = self.repo / ".git" / "hooks"
-        (hooks / "post-checkout").write_text(f"#!/bin/sh\ntouch '{marker.as_posix()}'\nexit 1\n", encoding="utf-8", newline="\n")
-        (hooks / "post-checkout").chmod(0o755)
+        for name in ("post-checkout", "post-merge", "reference-transaction"):
+            script = self.repo / ".git" / "hooks" / name
+            script.write_text(f"#!/bin/sh\ntouch '{marker.as_posix()}'\nexit 1\n", encoding="utf-8", newline="\n")
+            script.chmod(0o755)
         self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
         self.assertFalse(marker.exists(), "跑 main 时不应执行仓库里的 git 钩子")
-        self.assertEqual(self._registered(), 1)
 
     def test_timeout_returns_none_and_cleans_up(self) -> None:
         slow = FAKE_CHECK_DOCS.replace("import sys", "import sys, time\ntime.sleep(30)")
@@ -161,32 +169,35 @@ class MainErrorsTest(unittest.TestCase):
         self._git("commit", "-q", "-am", "slow")
         self._git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.assertIsNone(hook.main_errors(self.repo, timeout=2))
-        self.assertEqual(self._registered(), 1)
+        self.assertEqual(self._area_children(), [])
 
     def test_unknown_without_origin_main(self) -> None:
         self._git("update-ref", "-d", "refs/remotes/origin/main")
         self.assertIsNone(hook.main_errors(self.repo))
+        self.assertEqual(self._area_children(), [])
 
-    def test_stale_leftovers_from_a_killed_run_are_cleaned(self) -> None:
-        tmp_root = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, tmp_root, True)
+    def test_cleanup_only_touches_old_entries_in_its_private_area(self) -> None:
+        area = hook.snapshot_area(self.repo)
+        area.mkdir(parents=True)
+        old, new = area / "111-old", area / "222-new"
+        old.mkdir()
+        new.mkdir()
+        outside = Path(tempfile.mkdtemp(prefix="check-docs-main-"))
+        self.addCleanup(shutil.rmtree, outside, True)
         old_time = 1_000_000_000  # 2001 年，远早于阈值
-        stale = tmp_root / (hook.HOLDER_PREFIX + "stale")
-        self._git("worktree", "add", "--detach", "-q", str(stale / "main"), "origin/main")
-        orphan = tmp_root / (hook.HOLDER_PREFIX + "orphan")
-        orphan.mkdir()
-        fresh = tmp_root / (hook.HOLDER_PREFIX + "fresh")
-        self._git("worktree", "add", "--detach", "-q", str(fresh / "main"), "origin/main")
-        other = tmp_root / "not-ours"
-        other.mkdir()
-        for path in (stale, orphan, other):
+        for path in (old, outside):
             os.utime(path, (old_time, old_time))
-        hook.cleanup_stale(self.repo, tmp_root)
-        self.assertFalse(stale.exists())
-        self.assertFalse(orphan.exists())
-        self.assertTrue(fresh.exists(), "刚建的可能是另一个会话正在用的，不能删")
-        self.assertTrue(other.exists(), "不是本 hook 建的目录不能删")
-        self.assertEqual(self._registered(), 2)
+        hook.cleanup_snapshots(area)
+        self.assertFalse(old.exists(), "上次被强制终止留下的快照要清掉")
+        self.assertTrue(new.exists(), "刚建的可能是同一 worktree 里另一个会话正在用的，不能删")
+        self.assertTrue(outside.exists(), "私有目录以外的东西一律不碰")
+
+    def test_each_worktree_has_its_own_area(self) -> None:
+        linked = Path(tempfile.mkdtemp()) / "linked"
+        self.addCleanup(shutil.rmtree, linked.parent, True)
+        self._git("worktree", "add", "--detach", "-q", str(linked), "HEAD")
+        self.assertNotEqual(hook.snapshot_area(self.repo), hook.snapshot_area(linked))
+        self.assertEqual(hook.main_errors(linked), {"ERROR old"})
 
 
 def _stop_command() -> str:
