@@ -26,42 +26,54 @@ def _result(code: int, out: str) -> subprocess.CompletedProcess:
 
 
 BLOCK, REPORT, SILENT = "block", "report", "silent"
+CHECK, MAIN = "check-docs", "main"
+OLD = {"ERROR docs/old.md 没有登记"}
 
 
 class StopCheckDocsTest(unittest.TestCase):
-    """拦截用 stdout 上的 {"decision": "block"} 表达，只提醒用 {"systemMessage": …}；脚本自己的退出码永远是 0。"""
+    """拦截用 stdout 上的 {"decision": "block"} 表达，只提醒用 {"systemMessage": …}；脚本自己的退出码永远是 0。
 
-    def _run(self, payload: str, check_result: subprocess.CompletedProcess | None, changed: set[str] | None):
-        calls: list[int] = []
+    是否拦截只看"和 origin/main 相比有没有新出现的 ERROR 行"；baseline 是在 main 上跑出的 ERROR 行集合，None 表示跑不出来。
+    """
+
+    def _run(self, payload: str, check_result: subprocess.CompletedProcess | None, baseline: set[str] | None):
+        calls: list[str] = []
 
         def fake_check() -> subprocess.CompletedProcess:
-            calls.append(1)
+            calls.append(CHECK)
             assert check_result is not None, "这个用例不应运行 check-docs"
             return check_result
 
+        def fake_baseline() -> set[str] | None:
+            calls.append(MAIN)
+            return baseline
+
         out = io.StringIO()
-        code = hook.run(io.StringIO(payload), out, fake_check, lambda: changed)
-        return code, out.getvalue(), len(calls)
+        code = hook.run(io.StringIO(payload), out, fake_check, fake_baseline)
+        return code, out.getvalue(), calls
 
     def test_table(self) -> None:
-        mine = {"docs/new.md", "scripts/x.py"}
+        active = json.dumps({"stop_hook_active": True})
+        status_31 = "ERROR status 记录共 31 条，超过 30 条\n"
         cases = [
-            # (说明, stdin, check-docs 结果, 本分支改过的文件, 期望, 输出应含, 是否运行 check-docs)
-            ("通过就放行", "{}", _result(0, "OK\n"), mine, SILENT, "", 1),
-            ("错误涉及本分支改过的文件就拦下", "{}", _result(1, "ERROR docs/new.md 没有登记\n"), mine, BLOCK, "ERROR docs/new.md 没有登记", 1),
-            ("已经被拦过一次就放行，避免死循环", json.dumps({"stop_hook_active": True}), None, mine, SILENT, "", 0),
-            ("stdin 不是 JSON 也照常检查", "not json", _result(1, "ERROR scripts/x.py y\n"), mine, BLOCK, "ERROR scripts/x.py y", 1),
-            ("stdin 为空也照常检查", "", _result(0, "OK\n"), mine, SILENT, "", 1),
-            ("错误全是 main 上已有的：只提醒不拦截", "{}", _result(1, "ERROR docs/old.md 没有登记\n"), mine, REPORT, "docs/old.md", 1),
-            ("本分支没改任何文件：只提醒不拦截", "{}", _result(1, "ERROR docs/old.md 没有登记\n"), set(), REPORT, "docs/old.md", 1),
-            ("新旧错误都有：拦下，理由里两条都在", "{}",
-             _result(1, "ERROR docs/old.md 没有登记\nERROR docs/new.md 没有登记\n"), mine, BLOCK, "docs/old.md", 1),
-            ("判断不出改过哪些文件：照旧拦下", "{}", _result(1, "ERROR docs/old.md 没有登记\n"), None, BLOCK, "docs/old.md", 1),
-            ("输出里认不出 ERROR 行：照旧拦下", "{}", _result(1, "Traceback …\n"), mine, BLOCK, "Traceback", 1),
+            # (说明, stdin, check-docs 结果, main 上的 ERROR 行, 期望, 输出应含, 依次运行了什么)
+            ("通过就放行，不跑 main", "{}", _result(0, "OK\n"), OLD, SILENT, "", [CHECK]),
+            ("已经被拦过一次就放行，什么都不跑", active, None, OLD, SILENT, "", []),
+            ("stdin 不是 JSON 也照常检查", "not json", _result(1, "ERROR y\n"), set(), BLOCK, "ERROR y", [CHECK, MAIN]),
+            ("stdin 为空也照常检查", "", _result(0, "OK\n"), OLD, SILENT, "", [CHECK]),
+            ("新错误：拦下", "{}", _result(1, "ERROR docs/new.md 没有登记\n"), OLD, BLOCK, "docs/new.md", [CHECK, MAIN]),
+            ("全是 main 上已有的：只提醒", "{}", _result(1, "ERROR docs/old.md 没有登记\n"), OLD, REPORT, "docs/old.md", [CHECK, MAIN]),
+            ("新旧都有：拦下，理由里两条都在", "{}",
+             _result(1, "ERROR docs/old.md 没有登记\nERROR docs/new.md 没有登记\n"), OLD, BLOCK, "docs/old.md", [CHECK, MAIN]),
+            ("不带路径的错误，main 没有（status 超限）：拦下", "{}", _result(1, status_31), OLD, BLOCK, "31 条", [CHECK, MAIN]),
+            ("同一检查项数字变了也算新错误", "{}",
+             _result(1, "ERROR status 记录共 32 条，超过 30 条\n"), {status_31.strip()}, BLOCK, "32 条", [CHECK, MAIN]),
+            ("main 跑不出来：照旧拦下", "{}", _result(1, "ERROR docs/old.md 没有登记\n"), None, BLOCK, "docs/old.md", [CHECK, MAIN]),
+            ("认不出 ERROR 行：直接拦下，不跑 main", "{}", _result(1, "Traceback …\n"), OLD, BLOCK, "Traceback", [CHECK]),
         ]
-        for name, payload, result, changed, want, want_text, want_calls in cases:
+        for name, payload, result, baseline, want, want_text, want_calls in cases:
             with self.subTest(name):
-                code, out, calls = self._run(payload, result, changed)
+                code, out, calls = self._run(payload, result, baseline)
                 self.assertEqual(code, 0)
                 self.assertEqual(calls, want_calls)
                 if want == SILENT:
@@ -77,8 +89,24 @@ class StopCheckDocsTest(unittest.TestCase):
                     self.assertIn(want_text, message["systemMessage"])
 
 
-class ChangedPathsTest(unittest.TestCase):
-    """在临时 git 仓库里验证"本分支改过的文件"：相对 origin/main 的分叉点，含已提交、未提交、新增未跟踪、已删除。"""
+# 临时仓库里的假 check-docs：errors.txt 每行一条错误；本机的 .anon-words 存在时多报一条
+FAKE_CHECK_DOCS = "\n".join([
+    "import sys",
+    "from pathlib import Path",
+    "root = Path(__file__).resolve().parent.parent",
+    "lines = [l for l in (root / 'errors.txt').read_text(encoding='utf-8').splitlines() if l]",
+    "extra = root / '.anon-words'",
+    "if extra.exists():",
+    "    lines.append('anon ' + extra.read_text(encoding='utf-8').strip())",
+    "for line in lines:",
+    "    print('ERROR ' + line)",
+    "sys.exit(1 if lines else 0)",
+    "",
+])
+
+
+class MainErrorsTest(unittest.TestCase):
+    """在临时 git 仓库里验证：在 origin/main 的临时 worktree 里跑那边自己的 check-docs，拿到 ERROR 行，用完就清理。"""
 
     def _git(self, *args: str) -> str:
         return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout
@@ -91,24 +119,30 @@ class ChangedPathsTest(unittest.TestCase):
         self._git("init", "-q")
         self._git("config", "user.email", "t@example.invalid")
         self._git("config", "user.name", "t")
-        for name in ("base.md", "gone.md", "edit.md"):
-            (self.repo / name).write_text(name, encoding="utf-8")
+        (self.repo / "scripts").mkdir()
+        (self.repo / "scripts" / "check-docs.py").write_text(FAKE_CHECK_DOCS, encoding="utf-8")
+        (self.repo / "errors.txt").write_text("old\n", encoding="utf-8")
         self._git("add", ".")
         self._git("commit", "-q", "-m", "base")
         self._git("update-ref", "refs/remotes/origin/main", "HEAD")
 
-    def test_collects_every_kind_of_change(self) -> None:
-        (self.repo / "committed.md").write_text("c", encoding="utf-8")
-        self._git("add", "committed.md")
-        self._git("commit", "-q", "-m", "on branch")
-        (self.repo / "edit.md").write_text("changed", encoding="utf-8")
-        (self.repo / "gone.md").unlink()
-        (self.repo / "untracked.md").write_text("u", encoding="utf-8")
-        self.assertEqual(hook.changed_paths(self.repo), {"committed.md", "edit.md", "gone.md", "untracked.md"})
+    def test_reads_errors_from_main_not_from_working_tree(self) -> None:
+        (self.repo / "errors.txt").write_text("old\nnew\n", encoding="utf-8")
+        self._git("commit", "-q", "-am", "branch adds an error")
+        (self.repo / "errors.txt").write_text("old\nnew\nuncommitted\n", encoding="utf-8")
+        self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
+
+    def test_local_anon_words_is_used_on_main_side_too(self) -> None:
+        (self.repo / ".anon-words").write_text("w", encoding="utf-8")
+        self.assertEqual(hook.main_errors(self.repo), {"ERROR old", "ERROR anon w"})
+
+    def test_temporary_worktree_is_removed(self) -> None:
+        hook.main_errors(self.repo)
+        self.assertEqual(len(self._git("worktree", "list").splitlines()), 1)
 
     def test_unknown_without_origin_main(self) -> None:
         self._git("update-ref", "-d", "refs/remotes/origin/main")
-        self.assertIsNone(hook.changed_paths(self.repo))
+        self.assertIsNone(hook.main_errors(self.repo))
 
 
 def _stop_command() -> str:

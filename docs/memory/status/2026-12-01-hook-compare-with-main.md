@@ -1,0 +1,1 @@
+| 2026-12-01 | 规则脚本 | 已测试 | #58、#60 的 3 条 Stop hook 后续改进按根因一起修：不再按"错误行里有没有本分支改过的路径"猜归因，改为 check-docs 失败时在 `origin/main` 的临时 worktree 里跑那边自己的 check-docs，比较两边的 ERROR 行，只有新出现的才拦截（status 超限、`git mv` 改名都能拦住，拿不准时照旧拦截）；本机 `.anon-words` 复制到 main 那边一起用；临时 worktree 用完即删；去掉 `changed_paths` / `caused_here`；新增 `MainErrorsTest`（临时 git 仓库 4 条）与 11 条表驱动用例；本地实测 `git mv` 已登记文档被拦下、失败路径约 4 秒 |
