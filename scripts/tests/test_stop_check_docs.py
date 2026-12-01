@@ -21,8 +21,8 @@ hook = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(hook)
 
 
-def _result(code: int, out: str) -> subprocess.CompletedProcess:
-    return subprocess.CompletedProcess(args=[], returncode=code, stdout=out, stderr="")
+def _result(code: int, out: str, err: str = "") -> subprocess.CompletedProcess:
+    return subprocess.CompletedProcess(args=[], returncode=code, stdout=out, stderr=err)
 
 
 BLOCK, REPORT, SILENT = "block", "report", "silent"
@@ -70,6 +70,8 @@ class StopCheckDocsTest(unittest.TestCase):
              _result(1, "ERROR status 记录共 32 条，超过 30 条\n"), {status_31.strip()}, BLOCK, "32 条", [CHECK, MAIN]),
             ("main 跑不出来：照旧拦下", "{}", _result(1, "ERROR docs/old.md 没有登记\n"), None, BLOCK, "docs/old.md", [CHECK, MAIN]),
             ("认不出 ERROR 行：直接拦下，不跑 main", "{}", _result(1, "Traceback …\n"), OLD, BLOCK, "Traceback", [CHECK]),
+            ("检查器崩溃（stderr 有内容）：已有的 ERROR 不能掩盖它，直接拦下", "{}",
+             _result(1, "ERROR docs/old.md 没有登记\n", "Traceback (most recent call last): boom\n"), OLD, BLOCK, "boom", [CHECK]),
         ]
         for name, payload, result, baseline, want, want_text, want_calls in cases:
             with self.subTest(name):
@@ -132,17 +134,59 @@ class MainErrorsTest(unittest.TestCase):
         (self.repo / "errors.txt").write_text("old\nnew\nuncommitted\n", encoding="utf-8")
         self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
 
-    def test_local_anon_words_is_used_on_main_side_too(self) -> None:
-        (self.repo / ".anon-words").write_text("w", encoding="utf-8")
-        self.assertEqual(hook.main_errors(self.repo), {"ERROR old", "ERROR anon w"})
+    def _registered(self) -> int:
+        return len([l for l in self._git("worktree", "list", "--porcelain").splitlines() if l.startswith("worktree ")])
+
+    def test_local_anon_words_is_never_copied_to_main(self) -> None:
+        # 词表不进仓库，也不复制到临时目录：main 那边看不到它，匿名错误一律算新错误（宁可多拦）
+        (self.repo / ".anon-words").write_text("secret-word", encoding="utf-8")
+        self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
 
     def test_temporary_worktree_is_removed(self) -> None:
         hook.main_errors(self.repo)
-        self.assertEqual(len(self._git("worktree", "list").splitlines()), 1)
+        self.assertEqual(self._registered(), 1)
+
+    def test_failing_git_hook_neither_runs_nor_leaves_registration(self) -> None:
+        marker = self.repo / "hook-ran"
+        hooks = self.repo / ".git" / "hooks"
+        (hooks / "post-checkout").write_text(f"#!/bin/sh\ntouch '{marker.as_posix()}'\nexit 1\n", encoding="utf-8", newline="\n")
+        (hooks / "post-checkout").chmod(0o755)
+        self.assertEqual(hook.main_errors(self.repo), {"ERROR old"})
+        self.assertFalse(marker.exists(), "跑 main 时不应执行仓库里的 git 钩子")
+        self.assertEqual(self._registered(), 1)
+
+    def test_timeout_returns_none_and_cleans_up(self) -> None:
+        slow = FAKE_CHECK_DOCS.replace("import sys", "import sys, time\ntime.sleep(30)")
+        (self.repo / "scripts" / "check-docs.py").write_text(slow, encoding="utf-8")
+        self._git("commit", "-q", "-am", "slow")
+        self._git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.assertIsNone(hook.main_errors(self.repo, timeout=2))
+        self.assertEqual(self._registered(), 1)
 
     def test_unknown_without_origin_main(self) -> None:
         self._git("update-ref", "-d", "refs/remotes/origin/main")
         self.assertIsNone(hook.main_errors(self.repo))
+
+    def test_stale_leftovers_from_a_killed_run_are_cleaned(self) -> None:
+        tmp_root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp_root, True)
+        old_time = 1_000_000_000  # 2001 年，远早于阈值
+        stale = tmp_root / (hook.HOLDER_PREFIX + "stale")
+        self._git("worktree", "add", "--detach", "-q", str(stale / "main"), "origin/main")
+        orphan = tmp_root / (hook.HOLDER_PREFIX + "orphan")
+        orphan.mkdir()
+        fresh = tmp_root / (hook.HOLDER_PREFIX + "fresh")
+        self._git("worktree", "add", "--detach", "-q", str(fresh / "main"), "origin/main")
+        other = tmp_root / "not-ours"
+        other.mkdir()
+        for path in (stale, orphan, other):
+            os.utime(path, (old_time, old_time))
+        hook.cleanup_stale(self.repo, tmp_root)
+        self.assertFalse(stale.exists())
+        self.assertFalse(orphan.exists())
+        self.assertTrue(fresh.exists(), "刚建的可能是另一个会话正在用的，不能删")
+        self.assertTrue(other.exists(), "不是本 hook 建的目录不能删")
+        self.assertEqual(self._registered(), 2)
 
 
 def _stop_command() -> str:
