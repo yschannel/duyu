@@ -263,7 +263,7 @@ class MainErrorsTest(unittest.TestCase):
         self._assert_no_fetch(self._partial_clone())
 
     def test_partial_clone_never_fetches_even_if_git_ignores_no_lazy_fetch(self) -> None:
-        # Git 2.44 之前不认识 GIT_NO_LAZY_FETCH，会悄悄忽略它；去掉这个变量模拟旧版，仍然不能下载
+        # 部分旧版本 Git 不认识 GIT_NO_LAZY_FETCH，会悄悄忽略它；去掉这个变量模拟旧版，仍然不能下载
         clone = self._partial_clone()
         real_env = hook.source_env
 
