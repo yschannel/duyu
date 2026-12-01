@@ -50,6 +50,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core:model"))
+    implementation(project(":core:domain"))
     implementation(project(":core:database"))
 
     implementation(libs.androidx.core.ktx)
@@ -59,6 +60,11 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+
+    // 只用来读文本层；BouncyCastle 只服务加密 PDF，排除后加密文件按"暂不支持"处理（T-10，本人 2026-12-01 决定）
+    implementation(libs.pdfbox.android) {
+        exclude(group = "org.bouncycastle")
+    }
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
