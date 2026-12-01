@@ -8,6 +8,9 @@ import app.ferry.core.model.SegmentRole.HEADING
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// 正文要比页眉长，正文字号（按字数取众数）才是 10pt
+private const val LONG_BODY = "The body text of this page is long enough to set the body size."
+
 /** 阅读顺序启发式的表驱动测试：单栏、双栏、页眉页脚、脚注。标题层级与角色见 StructureTest。 */
 class ReadingOrderTest {
     private data class Case(val name: String, val pages: List<PdfPage>, val expected: List<Pair<SegmentRole, String>>)
@@ -236,6 +239,43 @@ class ReadingOrderTest {
                 }
             },
             (1..4).map { n -> BODY to "Body of page $n stays." }
+        ),
+        Case(
+            "只出现一次的小字顶行要和已确认页眉同一基线（Codex 第 3 轮）：镜像后横向对齐、但低了 6pt 的真实警告保留",
+            listOf(
+                page(1) {
+                    line("Data Structures in Java", 540f - 23 * 4f, 40f, size = 8f)
+                    paragraph(100f, LONG_BODY + " Page 1 ends.", indent = 15f)
+                },
+                page(2) {
+                    line("Data Structures in Java", 540f - 23 * 4f, 40f, size = 8f)
+                    paragraph(100f, LONG_BODY + " Page 2 ends.", indent = 15f)
+                },
+                page(3) {
+                    line("Read this warning first.", 72f, 46f, size = 8f)
+                    paragraph(100f, LONG_BODY + " Page 3 ends.", indent = 15f)
+                }
+            ),
+            listOf(
+                BODY to "$LONG_BODY Page 1 ends.",
+                BODY to "$LONG_BODY Page 2 ends.",
+                BODY to "Read this warning first.",
+                BODY to "$LONG_BODY Page 3 ends."
+            )
+        ),
+        Case(
+            "只有两页、同一页眉一右一左：只能靠奇偶页镜像认出来，照样去掉",
+            listOf(
+                page(1) {
+                    line("Data Structures in Java", 540f - 23 * 4.5f, 40f, size = 9f)
+                    paragraph(100f, LONG_BODY + " Odd page.", indent = 15f)
+                },
+                page(2) {
+                    line("Data Structures in Java", 72f, 40f, size = 9f)
+                    paragraph(100f, LONG_BODY + " Even page.", indent = 15f)
+                }
+            ),
+            listOf(BODY to "$LONG_BODY Odd page.", BODY to "$LONG_BODY Even page.")
         ),
         Case(
             "两页文档的页码一左一右：奇偶页左右镜像也算同一位置",

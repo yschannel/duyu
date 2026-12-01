@@ -10,8 +10,10 @@ private const val FOOTER_BAND = 0.9f
 private const val ROW_TOLERANCE_EM = 0.5f
 private const val MIN_SEPARATION_EM = 1f
 
-// 去掉首尾页码后的文字、或"页码 − 页序"的差值，要和另一页一致，并且两页的位置相差不超过 1 em，才算页眉页脚
-private const val SLOT_TOLERANCE_EM = 1f
+// 去掉首尾页码后的文字、或"页码 − 页序"的差值，要和另一页一致，并且落在同一位置，才算页眉页脚。
+// 排版引擎把页眉页脚放在固定基线上，所以基线只容 0.25 em；横向对齐容 1 em（页码位数不同时宽度会变）
+private const val BASELINE_TOLERANCE_EM = 0.25f
+private const val ALIGN_TOLERANCE_EM = 1f
 
 // 页眉页脚不会比正文大，也不加粗（页首的加粗或大号文字是标题，不能删）
 private const val MAX_FURNITURE_SIZE_RATIO = 1.05f
@@ -82,12 +84,13 @@ private fun furnitureKey(row: List<Line>, pageNumber: Int): String? {
 }
 
 /**
- * 两页的边缘行落在同一位置：纵向相差不超过 1 em，横向左边、右边或中线对齐（1 em 内）；
+ * 两页的边缘行落在同一位置：基线（底边）相差不超过 0.25 em，横向左边、右边或中线对齐（1 em 内）；
  * 奇偶页不同时也接受左右镜像（偶数页靠左、奇数页靠右的页眉页码）。
  */
 private fun sameSlot(a: List<Line>, pageA: PageLines, b: List<Line>, pageB: PageLines): Boolean {
-    val tolerance = SLOT_TOLERANCE_EM * a.first().fontSize
-    if (abs(a.minOf { it.top } - b.minOf { it.top }) > tolerance) return false
+    val em = a.first().fontSize
+    if (abs(a.maxOf { it.bottom } - b.maxOf { it.bottom }) > BASELINE_TOLERANCE_EM * em) return false
+    val tolerance = ALIGN_TOLERANCE_EM * em
     val aLeft = a.minOf { it.left }
     val aRight = a.maxOf { it.right }
     val aligned = { left: Float, right: Float ->
