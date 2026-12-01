@@ -49,7 +49,7 @@ uv run scripts/run-eval.py --suite terms --model <模型> --baseline eval/baseli
 
 # 只跑一个测试（调试时先跑这个，提 PR 前再跑上面的全量）
 cd backend && uv run pytest tests/test_config.py::test_defaults_when_env_is_empty
-cd android && ./gradlew :core:model:test --tests "app.ferry.core.model.<类名>"                  # 纯 JVM 模块
+cd android && ./gradlew :core:model:test --tests "app.ferry.core.model.LemmaKeyTest"            # 纯 JVM 模块
 cd android && ./gradlew :core:database:testDebugUnitTest --tests "app.ferry.core.database.DaoRoundTripTest"
 uv run --no-project --python 3.12 python -m unittest scripts/tests/test_check_pr.py
 uv run --no-project --python 3.12 python -m unittest discover -s eval/tests -p "test_robustness.py"
@@ -115,7 +115,7 @@ uv run --no-project --python 3.12 python -m unittest discover -s eval/tests -p "
 
 ## 8. 记忆与规则文件的写法
 
-- `docs/memory/status.md` 只放当前阶段、下一个节点和各阶段摘要，每行只能是空行、`#` 标题、`>` 引用或 `**` 开头的说明（check-docs 按白名单检查）；每个 PR 的记录在 `docs/memory/status/`（每 PR 一个文件），最多 30 条；阶段结束时把记录压缩成一行摘要写进 `status.md`，删掉对应的记录文件。记录里还没落实、要留给以后的事项，一律写成"待办：<内容>（去处：<如 T-20 用例、[人] 部署时>）"，修剪时搜"待办："逐条核对，不靠猜各种写法。
+- `docs/memory/status.md` 只放当前阶段、下一个节点和各阶段摘要，每行只能是空行、`#` 标题、`>` 引用或 `**` 开头的说明（check-docs 按白名单检查）；每个 PR 的记录在 `docs/memory/status/`（每 PR 一个文件），最多 30 条；阶段结束时把记录压缩成一行摘要写进 `status.md`，删掉对应的记录文件。记录里还没落实、要留给以后的事项，一律写成"待办：<内容>（去处：<如 T-20 用例、[人] 部署时>）"，修剪时搜"待办："逐条核对，不靠猜各种写法（这条约定之前的旧记录没有这个前缀，修剪到它们时仍要逐条通读）。
 - `docs/memory/lessons.md`：最多 20 条。一条教训能变成 lint、测试或本文件的规则时，变过去，然后从这里删掉。
 - 本文件不超过 200 行；任何子目录（不论多深）的 `AGENTS.md` 不超过 40 行。`scripts/check-docs.py` 会检查这些上限。
 - `lessons.md`、`feature-map.md` 只在末尾追加新行（配置了 git union 合并，本地合并时两边的行都保留；GitHub 网页上仍会显示冲突，在本地合并一次 `origin/main` 再推送）；status 记录每 PR 一个文件，不会冲突（第 4 节第 8 步所说的分支名撞名除外，本人已接受）。修改或删除旧行、旧记录文件只在记忆修剪时做（例外：本 PR 自己追加、尚未合并的那一行或记录文件可以原地改）。记忆更新和代码放在同一个 PR 里。
