@@ -25,10 +25,13 @@ def _result(code: int, out: str) -> subprocess.CompletedProcess:
     return subprocess.CompletedProcess(args=[], returncode=code, stdout=out, stderr="")
 
 
-class StopCheckDocsTest(unittest.TestCase):
-    """拦截用 stdout 上的 {"decision": "block"} 表达，脚本自己的退出码永远是 0，不用退出码 2。"""
+BLOCK, REPORT, SILENT = "block", "report", "silent"
 
-    def _run(self, payload: str, check_result: subprocess.CompletedProcess | None):
+
+class StopCheckDocsTest(unittest.TestCase):
+    """拦截用 stdout 上的 {"decision": "block"} 表达，只提醒用 {"systemMessage": …}；脚本自己的退出码永远是 0。"""
+
+    def _run(self, payload: str, check_result: subprocess.CompletedProcess | None, changed: set[str] | None):
         calls: list[int] = []
 
         def fake_check() -> subprocess.CompletedProcess:
@@ -37,30 +40,75 @@ class StopCheckDocsTest(unittest.TestCase):
             return check_result
 
         out = io.StringIO()
-        code = hook.run(io.StringIO(payload), out, fake_check)
+        code = hook.run(io.StringIO(payload), out, fake_check, lambda: changed)
         return code, out.getvalue(), len(calls)
 
     def test_table(self) -> None:
+        mine = {"docs/new.md", "scripts/x.py"}
         cases = [
-            # (说明, stdin, check-docs 结果, 是否拦截, 拦截理由应含, 是否运行 check-docs)
-            ("通过就放行", "{}", _result(0, "OK\n"), False, "", 1),
-            ("失败就拦下并回传错误", "{}", _result(1, "ERROR x 没有登记\n"), True, "ERROR x 没有登记", 1),
-            ("已经被拦过一次就放行，避免死循环", json.dumps({"stop_hook_active": True}), None, False, "", 0),
-            ("stdin 不是 JSON 也照常检查", "not json", _result(1, "ERROR y\n"), True, "ERROR y", 1),
-            ("stdin 为空也照常检查", "", _result(0, "OK\n"), False, "", 1),
+            # (说明, stdin, check-docs 结果, 本分支改过的文件, 期望, 输出应含, 是否运行 check-docs)
+            ("通过就放行", "{}", _result(0, "OK\n"), mine, SILENT, "", 1),
+            ("错误涉及本分支改过的文件就拦下", "{}", _result(1, "ERROR docs/new.md 没有登记\n"), mine, BLOCK, "ERROR docs/new.md 没有登记", 1),
+            ("已经被拦过一次就放行，避免死循环", json.dumps({"stop_hook_active": True}), None, mine, SILENT, "", 0),
+            ("stdin 不是 JSON 也照常检查", "not json", _result(1, "ERROR scripts/x.py y\n"), mine, BLOCK, "ERROR scripts/x.py y", 1),
+            ("stdin 为空也照常检查", "", _result(0, "OK\n"), mine, SILENT, "", 1),
+            ("错误全是 main 上已有的：只提醒不拦截", "{}", _result(1, "ERROR docs/old.md 没有登记\n"), mine, REPORT, "docs/old.md", 1),
+            ("本分支没改任何文件：只提醒不拦截", "{}", _result(1, "ERROR docs/old.md 没有登记\n"), set(), REPORT, "docs/old.md", 1),
+            ("新旧错误都有：拦下，理由里两条都在", "{}",
+             _result(1, "ERROR docs/old.md 没有登记\nERROR docs/new.md 没有登记\n"), mine, BLOCK, "docs/old.md", 1),
+            ("判断不出改过哪些文件：照旧拦下", "{}", _result(1, "ERROR docs/old.md 没有登记\n"), None, BLOCK, "docs/old.md", 1),
+            ("输出里认不出 ERROR 行：照旧拦下", "{}", _result(1, "Traceback …\n"), mine, BLOCK, "Traceback", 1),
         ]
-        for name, payload, result, want_block, want_reason, want_calls in cases:
+        for name, payload, result, changed, want, want_text, want_calls in cases:
             with self.subTest(name):
-                code, out, calls = self._run(payload, result)
+                code, out, calls = self._run(payload, result, changed)
                 self.assertEqual(code, 0)
                 self.assertEqual(calls, want_calls)
-                if want_block:
-                    decision = json.loads(out)
-                    self.assertEqual(decision["decision"], "block")
-                    self.assertIn(want_reason, decision["reason"])
-                    self.assertIn("check-docs", decision["reason"])
-                else:
+                if want == SILENT:
                     self.assertEqual(out, "")
+                    continue
+                message = json.loads(out)
+                if want == BLOCK:
+                    self.assertEqual(message["decision"], "block")
+                    self.assertIn(want_text, message["reason"])
+                    self.assertIn("check-docs", message["reason"])
+                else:
+                    self.assertNotIn("decision", message)
+                    self.assertIn(want_text, message["systemMessage"])
+
+
+class ChangedPathsTest(unittest.TestCase):
+    """在临时 git 仓库里验证"本分支改过的文件"：相对 origin/main 的分叉点，含已提交、未提交、新增未跟踪、已删除。"""
+
+    def _git(self, *args: str) -> str:
+        return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout
+
+    def setUp(self) -> None:
+        if not shutil.which("git"):
+            self.skipTest("没有 git")
+        self.repo = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.repo, True)
+        self._git("init", "-q")
+        self._git("config", "user.email", "t@example.invalid")
+        self._git("config", "user.name", "t")
+        for name in ("base.md", "gone.md", "edit.md"):
+            (self.repo / name).write_text(name, encoding="utf-8")
+        self._git("add", ".")
+        self._git("commit", "-q", "-m", "base")
+        self._git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def test_collects_every_kind_of_change(self) -> None:
+        (self.repo / "committed.md").write_text("c", encoding="utf-8")
+        self._git("add", "committed.md")
+        self._git("commit", "-q", "-m", "on branch")
+        (self.repo / "edit.md").write_text("changed", encoding="utf-8")
+        (self.repo / "gone.md").unlink()
+        (self.repo / "untracked.md").write_text("u", encoding="utf-8")
+        self.assertEqual(hook.changed_paths(self.repo), {"committed.md", "edit.md", "gone.md", "untracked.md"})
+
+    def test_unknown_without_origin_main(self) -> None:
+        self._git("update-ref", "-d", "refs/remotes/origin/main")
+        self.assertIsNone(hook.changed_paths(self.repo))
 
 
 def _stop_command() -> str:
@@ -85,7 +133,8 @@ class StopCommandLauncherTest(unittest.TestCase):
         return path
 
     def _run_command(self, path: str, payload: str) -> subprocess.CompletedProcess:
-        env = {**os.environ, "PATH": path, "CLAUDE_PROJECT_DIR": str(ROOT)}
+        # 固定诊断语言：非英文系统上 bash 的"command not found"可能被本地化，断言会对不上
+        env = {**os.environ, "PATH": path, "CLAUDE_PROJECT_DIR": str(ROOT), "LANG": "C", "LC_ALL": "C", "LANGUAGE": "C"}
         return subprocess.run(
             [self.bash, "-c", _stop_command()], input=payload, env=env,
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
