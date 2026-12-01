@@ -184,6 +184,74 @@ class ReadingOrderTest {
             )
         ),
         Case(
+            "页脚要落在同一位置（Codex 第 2 轮）：同样的文字换了横坐标，那一页的保留",
+            listOf(
+                page(1) {
+                    paragraph(100f, "Page one body sits above the repeated note.", indent = 15f)
+                    line("Warning: keep the lid closed", 380f, 752f, size = 8f)
+                },
+                page(2) {
+                    paragraph(100f, "Page two body sits above the repeated note.", indent = 15f)
+                    line("Warning: keep the lid closed", 380f, 752f, size = 8f)
+                },
+                page(3) {
+                    paragraph(100f, "Page three body sits above a real warning.", indent = 15f)
+                    line("Warning: keep the lid closed", 72f, 752f, size = 8f)
+                }
+            ),
+            listOf(
+                BODY to "Page one body sits above the repeated note.",
+                BODY to "Page two body sits above the repeated note.",
+                BODY to "Page three body sits above a real warning.",
+                FOOTNOTE to "Warning: keep the lid closed"
+            )
+        ),
+        Case(
+            "页码序列要落在同一位置（Codex 第 2 轮）：数值连续但横坐标对不上的底部数字保留",
+            listOf(
+                page(1) {
+                    paragraph(100f, "Page one body sits above a figure label.", indent = 15f)
+                    line("1024", 100f, 750f, size = 9f)
+                },
+                page(2) {
+                    paragraph(100f, "Page two body sits above a figure label.", indent = 15f)
+                    line("1025", 400f, 750f, size = 9f)
+                }
+            ),
+            listOf(
+                BODY to "Page one body sits above a figure label.",
+                FORMULA to "1024",
+                BODY to "Page two body sits above a figure label.",
+                FORMULA to "1025"
+            )
+        ),
+        Case(
+            "左右对称的页眉：偶数页靠左、奇数页靠右，照样去掉",
+            (1..4).map { n ->
+                page(n) {
+                    val head = if (n % 2 == 0) "$n   Array-Based Lists" else "Section 2.1   $n"
+                    val x = if (n % 2 == 0) 72f else 540f - head.length * 9f * 0.5f
+                    line(head, x, 40f, size = 9f)
+                    paragraph(100f, "Body of page $n stays.", indent = 15f)
+                }
+            },
+            (1..4).map { n -> BODY to "Body of page $n stays." }
+        ),
+        Case(
+            "两页文档的页码一左一右：奇偶页左右镜像也算同一位置",
+            listOf(
+                page(1) {
+                    paragraph(100f, "Odd page body.", indent = 15f)
+                    line("1", 525.5f, 750f, size = 9f)
+                },
+                page(2) {
+                    paragraph(100f, "Even page body.", indent = 15f)
+                    line("2", 82f, 750f, size = 9f)
+                }
+            ),
+            listOf(BODY to "Odd page body.", BODY to "Even page body.")
+        ),
+        Case(
             "两页页首都是加粗的编号标题：去掉页码后文字相同，也不是页眉",
             (1..2).map { n ->
                 page(n) {

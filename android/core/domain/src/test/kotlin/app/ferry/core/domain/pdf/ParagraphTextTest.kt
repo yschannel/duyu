@@ -36,18 +36,13 @@ class ParagraphTextTest {
     fun lineEndHyphens() {
         val cases = listOf(
             HyphenCase("拼起来的词出现过：断词", listOf("a struc-", "ture"), setOf("structure"), "a structure"),
-            HyphenCase("两半都是出现过的词：复合词", listOf("thread-", "safe code"), setOf("thread", "safe"), "thread-safe code"),
-            HyphenCase("都没出现过：按排版断词去掉", listOf("we inter-", "act"), setOf("we"), "we interact")
+            HyphenCase("拼起来的词没出现过：保留连字符", listOf("thread-", "safe code"), setOf("thread", "safe"), "thread-safe code"),
+            // 本人 2026-12-01 决定：没有旁证时保留连字符，宁可留下排版断词，也不丢原文的字符
+            HyphenCase("没有任何旁证：保留", listOf("we inter-", "act"), setOf("we"), "we inter-act")
         )
         for (case in cases) {
             val lines = case.lines.map { line(it, 72f, mono = false) }
             assertEquals(case.name, case.text, paragraphText(lines, case.vocabulary))
         }
-    }
-
-    @Test
-    fun vocabularySkipsHalvesOfBrokenWords() {
-        val lines = listOf("we inter-", "act daily", "on data").map { line(it, 72f, mono = false) }
-        assertEquals(setOf("we", "daily", "on", "data"), vocabulary(lines))
     }
 }

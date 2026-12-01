@@ -10,8 +10,8 @@ private const val FOOTER_BAND = 0.9f
 private const val ROW_TOLERANCE_EM = 0.5f
 private const val MIN_SEPARATION_EM = 1f
 
-// 去掉首尾页码后的文字、或"页码 − 页序"的差值，至少在 2 页上一致，才算页眉页脚
-private const val MIN_REPEATS = 2
+// 去掉首尾页码后的文字、或"页码 − 页序"的差值，要和另一页一致，并且两页的位置相差不超过 1 em，才算页眉页脚
+private const val SLOT_TOLERANCE_EM = 1f
 
 // 页眉页脚不会比正文大，也不加粗（页首的加粗或大号文字是标题，不能删）
 private const val MAX_FURNITURE_SIZE_RATIO = 1.05f
@@ -27,9 +27,9 @@ private val ROMAN_VALUES = mapOf('i' to 1, 'v' to 5, 'x' to 10, 'l' to 50, 'c' t
 
 /**
  * 去掉页眉页脚。候选是页面最上（最下）一整行（双栏页上可能被栏缝切成几段，按整行判断）：落在边缘带内、和正文隔开至少 1 em、
- * 不加粗、不比正文大。候选要有跨页佐证才删（拿不准就保留，不丢原文）：
- * - 单独的页码：数值减去页序的差在至少两页上相同（单页文档的页码会留下，记为 FORMULA）；
- * - 去掉首尾页码后的文字在至少两页的同一位置重复出现；
+ * 不加粗、字号不超过正文的 1.05 倍。候选要有跨页佐证才删（拿不准就保留，不丢原文），佐证都要求另一页的边缘行落在同一位置：
+ * - 单独的页码：数值减去页序的差和另一页相同（单页文档的页码会留下，记为 FORMULA）；
+ * - 去掉首尾页码后的文字和另一页相同；
  * - 页眉另认：字号比正文小的短行，落在其他页已确认的页眉位上（一节只有一页时的节标题页眉）。
  */
 internal fun stripFurniture(pages: List<PageLines>, bodySize: Float): List<PageLines> {
@@ -47,29 +47,59 @@ internal fun stripFurniture(pages: List<PageLines>, bodySize: Float): List<PageL
     }
 }
 
-/** 逐页判断边缘行是否确认为页眉页脚。 */
+/**
+ * 逐页判断边缘行是否确认为页眉页脚：至少另有一页的边缘行内容一致（同一页码序列，或去掉页码后文字相同），
+ * 并且落在同一位置（[sameSlot]）。
+ */
 private fun confirm(
     pages: List<PageLines>,
     rows: List<List<Line>>,
     bodySize: Float,
     runningHeads: Boolean
 ): List<Boolean> {
-    val cores = rows.map { if (it.isEmpty()) null else core(rowText(it)) }
-    val repeats = cores.filterNotNull().groupingBy { it }.eachCount()
-    val offsets = cores.mapIndexed { i, c -> c?.let { pageOffset(it, pages[i].page.number) } }
-    val offsetCounts = offsets.filterNotNull().groupingBy { it }.eachCount()
-    val confirmed = cores.indices.map { i ->
-        val core = cores[i] ?: return@map false
-        val offset = offsets[i]
-        val pageNumber = offset != null && (offsetCounts[offset] ?: 0) >= MIN_REPEATS
-        val repeated = offset == null && core.isNotEmpty() && (repeats[core] ?: 0) >= MIN_REPEATS
-        pageNumber || repeated
+    val keys = rows.mapIndexed { i, row -> furnitureKey(row, pages[i].page.number) }
+    val slot = { i: Int, j: Int -> i != j && sameSlot(rows[i], pages[i], rows[j], pages[j]) }
+    val confirmed = rows.indices.map { i ->
+        keys[i] != null &&
+            rows.indices.any { j -> keys[j] == keys[i] && slot(i, j) }
     }
     if (!runningHeads) return confirmed
-    val slots = rows.indices.filter { confirmed[it] }.map { rows[it].minOf { line -> line.top } }
     return rows.indices.map { i ->
-        confirmed[i] || (isRunningHeadShape(rows[i], bodySize) && inSlot(rows[i], slots))
+        confirmed[i] || isRunningHeadShape(rows[i], bodySize) && rows.indices.any { j -> confirmed[j] && slot(i, j) }
     }
+}
+
+/** 跨页比较用的内容：单独的页码记为"页码 − 页序"，其余记为去掉首尾页码后的文字；空行返回 null。 */
+private fun furnitureKey(row: List<Line>, pageNumber: Int): String? {
+    if (row.isEmpty()) return null
+    val core = core(rowText(row))
+    val offset = pageOffset(core, pageNumber)
+    return when {
+        offset != null -> "#$offset"
+        core.isEmpty() -> null
+        else -> "=$core"
+    }
+}
+
+/**
+ * 两页的边缘行落在同一位置：纵向相差不超过 1 em，横向左边、右边或中线对齐（1 em 内）；
+ * 奇偶页不同时也接受左右镜像（偶数页靠左、奇数页靠右的页眉页码）。
+ */
+private fun sameSlot(a: List<Line>, pageA: PageLines, b: List<Line>, pageB: PageLines): Boolean {
+    val tolerance = SLOT_TOLERANCE_EM * a.first().fontSize
+    if (abs(a.minOf { it.top } - b.minOf { it.top }) > tolerance) return false
+    val aLeft = a.minOf { it.left }
+    val aRight = a.maxOf { it.right }
+    val aligned = { left: Float, right: Float ->
+        abs(aLeft - left) <= tolerance ||
+            abs(aRight - right) <= tolerance ||
+            abs((aLeft + aRight) - (left + right)) / 2 <= tolerance
+    }
+    val bLeft = b.minOf { it.left }
+    val bRight = b.maxOf { it.right }
+    val width = pageA.page.width
+    val oppositeParity = (pageA.page.number - pageB.page.number) % 2 != 0
+    return aligned(bLeft, bRight) || oppositeParity && aligned(width - bRight, width - bLeft)
 }
 
 /** 单独的页码（阿拉伯或小写罗马数字）返回"页码 − 页序"，其余返回 null。 */
@@ -87,11 +117,6 @@ private fun romanValue(text: String): Int {
 private fun isRunningHeadShape(row: List<Line>, bodySize: Float): Boolean = row.isNotEmpty() &&
     row.all { it.fontSize < RUNNING_HEAD_SIZE_RATIO * bodySize } &&
     rowText(row).split(' ').size <= RUNNING_HEAD_MAX_WORDS
-
-private fun inSlot(row: List<Line>, slots: List<Float>): Boolean {
-    val top = row.minOf { it.top }
-    return slots.any { abs(it - top) <= ROW_TOLERANCE_EM * row.first().fontSize }
-}
 
 private fun rowText(row: List<Line>): String = row.sortedBy { it.left }.joinToString(" ") { it.text }
 

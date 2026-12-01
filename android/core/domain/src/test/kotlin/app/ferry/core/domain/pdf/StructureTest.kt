@@ -71,15 +71,11 @@ class StructureTest {
                     y = paragraph(y, "\u2022 First item in a list.")
                     y = paragraph(y, "\u2022 Second item.")
                     y = paragraph(y + 10f, "A data struc-", "ture with e\uFB03cient ops.")
-                    // 行尾连字符：拼起来的词在文中别处出现过（structure）就去掉；前后两半都是文中别处出现过的词（thread、safe）
-                    // 就保留（thread-safe）；都不满足时当作断词去掉（inter-act → interact，排版断词最常见）
-                    y =
-                        paragraph(
-                            y + 10f,
-                            "Each thread is safe alone; every structure is",
-                            "thread-",
-                            "safe by design."
-                        )
+                    // 行尾连字符：拼起来的词在文中别处出现过（structure）才去掉，否则保留（本人决定：不丢原文字符）。
+                    // Codex 第 2 轮：前一段以 identifier- 结尾、下一段以 safe 开头，不能影响后面 thread-safe 的判断
+                    y = paragraph(y + 10f, "Build identifier-")
+                    y = paragraph(y + 10f, "safe use has several prerequisites.")
+                    y = paragraph(y + 10f, "Every structure here is", "thread-", "safe by design.")
                     paragraph(y + 10f, "We inter-", "act with data.")
                 }
             ),
@@ -88,8 +84,10 @@ class StructureTest {
                 Expected(LIST_ITEM, "\u2022 First item in a list.", "ch0/sec0/p2"),
                 Expected(LIST_ITEM, "\u2022 Second item.", "ch0/sec0/p3"),
                 Expected(BODY, "A data structure with efficient ops.", "ch0/sec0/p4"),
-                Expected(BODY, "Each thread is safe alone; every structure is thread-safe by design.", "ch0/sec0/p5"),
-                Expected(BODY, "We interact with data.", "ch0/sec0/p6")
+                Expected(BODY, "Build identifier-", "ch0/sec0/p5"),
+                Expected(BODY, "safe use has several prerequisites.", "ch0/sec0/p6"),
+                Expected(BODY, "Every structure here is thread-safe by design.", "ch0/sec0/p7"),
+                Expected(BODY, "We inter-act with data.", "ch0/sec0/p8")
             )
         ),
         Case(

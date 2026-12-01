@@ -1,6 +1,7 @@
 package app.ferry.importer
 
 import android.content.Context
+import android.util.Log
 import app.ferry.core.domain.pdf.MAX_PAGES
 import app.ferry.core.domain.pdf.PdfPage
 import app.ferry.core.domain.pdf.TextRun
@@ -35,11 +36,17 @@ class PdfTextExtractor(context: Context) {
         PdfExtraction.Unsupported(UnsupportedReason.ENCRYPTED)
     } catch (_: IOException) {
         PdfExtraction.Unsupported(UnsupportedReason.UNREADABLE)
-    } catch (_: LinkageError) {
-        // BouncyCastle 已排除（ADR-0004）：需要它的加密方式在解密时找不到类
-        PdfExtraction.Unsupported(UnsupportedReason.ENCRYPTED)
-    } catch (@Suppress("TooGenericExceptionCaught") _: RuntimeException) {
-        // 损坏的 PDF 会让 PdfBox 抛各种运行时异常（如页面 /B 写成整数时的 ClassCastException），一律按"无法读取"返回
+    } catch (error: NoClassDefFoundError) {
+        // BouncyCastle 已排除（ADR-0004）：需要它的加密方式在解密时找不到类；其他缺类是打包错误，照常抛出
+        if (error.message.orEmpty().contains(BOUNCY_CASTLE)) {
+            PdfExtraction.Unsupported(UnsupportedReason.ENCRYPTED)
+        } else {
+            throw error
+        }
+    } catch (@Suppress("TooGenericExceptionCaught") error: RuntimeException) {
+        // 损坏的 PDF 会让 PdfBox 抛各种运行时异常（如页面 /B 写成整数时的 ClassCastException），一律按"无法读取"返回。
+        // 适配层自己的编程错误也会落到这里，所以记下异常类名和出错位置方便排查；不记 message，免得带出原文
+        Log.w(TAG, "PDF 解析失败：${error.javaClass.name} at ${error.stackTrace.firstOrNull()}")
         PdfExtraction.Unsupported(UnsupportedReason.UNREADABLE)
     }
 
@@ -49,6 +56,9 @@ class PdfTextExtractor(context: Context) {
         else -> PdfExtraction.Pages(RunCollector().collect(document))
     }
 }
+
+private const val TAG = "PdfTextExtractor"
+private const val BOUNCY_CASTLE = "org/bouncycastle"
 
 // 同一个 run：字体相同、字号差不超过 0.1pt、基线差不超过 0.3 em、与前一个字的间隙不超过 0.25 em
 private const val SIZE_TOLERANCE = 0.1f

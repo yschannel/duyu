@@ -24,9 +24,8 @@ internal fun endsSentence(text: String): Boolean {
 
 /**
  * 段落文字：行与行之间补一个空格；展开拉丁连字（U+FB00 至 U+FB06，如 fi、ffi 的合字），最后合并空白。
- * 行尾是"字母 + 连字符"、下一行以小写字母开头时，按本文档别处出现过的词（[vocabulary]）判断：拼起来的词出现过 → 断词，
- * 去掉连字符；否则前后两半都出现过 → 复合词，保留连字符（`thread-safe` 不会变成 `threadsafe`）；都不满足 → 当作排版断词去掉
- * （`inter-act` → `interact`，教材里绝大多数行尾连字符是断词）。
+ * 行尾是"字母 + 连字符"、下一行以小写字母开头时：拼起来的词在本文档别处出现过（[vocabulary]）→ 断词，去掉连字符；
+ * 否则保留连字符直接接上（`thread-safe` 不会变成 `threadsafe`；没有旁证的排版断词会留下 `inter-act`，不丢原文字符）。
  * 代码块（[isCode]）例外：逐行保留，行与行之间用换行连接，行首缩进按横坐标还原；段落 ID 的哈希输入仍按合并空白后的文字算。
  */
 internal fun paragraphText(lines: List<Line>, vocabulary: Set<String>): String {
@@ -49,27 +48,16 @@ internal fun paragraphText(lines: List<Line>, vocabulary: Set<String>): String {
 
 /**
  * 文档里出现过的词（只取字母串、转小写），用来判断行尾连字符是不是断词。
- * 被行尾连字符切开的两半（以连字符结尾那行的最后一个词、紧接着下一行的第一个词）不算，否则每个断词的两半都会"出现过"。
+ * 断词的两半也会被收进来，但两半都不等于拼起来的词，不影响判断，所以不需要知道分段和行序。
  */
-internal fun vocabulary(lines: List<Line>): Set<String> {
-    val words = mutableSetOf<String>()
-    var afterBreak = false
-    for (line in lines) {
-        val text = expandLigatures(line.text).trimEnd()
-        val found = WORD.findAll(text).map { it.value.lowercase() }.toMutableList()
-        val breaks = text.length >= 2 && text.last() == '-' && text[text.length - 2].isLetter()
-        if (afterBreak && found.isNotEmpty()) found.removeAt(0)
-        if (breaks && found.isNotEmpty()) found.removeAt(found.lastIndex)
-        words += found
-        afterBreak = breaks
-    }
-    return words
-}
+internal fun vocabulary(lines: List<Line>): Set<String> =
+    lines.flatMap { line -> WORD.findAll(expandLigatures(line.text)).map { it.value.lowercase() }.toList() }.toSet()
 
+/** 拼起来的词在文档别处出现过才算断词；没有旁证就保留连字符（本人 2026-12-01 决定：不丢原文字符）。 */
 private fun wordBreak(before: CharSequence, after: String, vocabulary: Set<String>): Boolean {
-    val head = WORD.findAll(before.subSequence(0, before.length - 1)).lastOrNull()?.value.orEmpty().lowercase()
-    val tail = WORD.find(after)?.value.orEmpty().lowercase()
-    return head + tail in vocabulary || head !in vocabulary || tail !in vocabulary
+    val head = WORD.findAll(before.subSequence(0, before.length - 1)).lastOrNull()?.value.orEmpty()
+    val tail = WORD.find(after)?.value.orEmpty()
+    return (head + tail).lowercase() in vocabulary
 }
 
 /**
