@@ -28,8 +28,9 @@ object PdfSegmenter {
         val allLines = laidOut.flatMap { it.lines }
         val body = BodyStyle(bodyFontSize(allLines), bodyFont(allLines))
         val content = stripFurniture(laidOut, body.size)
+        val words = vocabulary(allLines)
         return orderBlocks(content, body.size)
-            .map { block -> paragraphText(block.lines).let { Item(block, it, classify(block, it, body)) } }
+            .map { block -> paragraphText(block.lines, words).let { Item(block, it, classify(block, it, body)) } }
             .filter { it.text.isNotEmpty() }
     }
 

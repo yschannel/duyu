@@ -52,6 +52,31 @@ class PdfImporterTest {
         assertEquals(first, second)
     }
 
+    @Test
+    fun pagesWithoutContentStreamStillCount() {
+        // Codex 第 1 轮阻塞 1：第 1 页没有 /Contents，第 2 页有正文
+        val bytes = TestPdfs.textPdf(listOf(emptyList(), TestPdfs.samplePage("1 Arrays")))
+        val parsed = parse(bytes)
+        assertEquals(2, parsed.pageCount)
+        val segments = (parsed.result as SegmentationResult.Parsed).segments
+        assertEquals(setOf(2), segments.map { it.page }.toSet())
+    }
+
+    @Test
+    fun runsDrawnRightToLeftOnOneBaselineStaySeparate() {
+        // Codex 第 1 轮阻塞 3：同一基线、同一字体，先画右栏再画左栏，不能拼成一个 run（修复前得到 "Right one.Left one." 这样的行）。
+        // 拆开以后两栏各是一段：先左栏、再右栏
+        val lines = listOf("one", "two", "three").flatMapIndexed { i, word ->
+            val y = 700f - i * 12f
+            listOf(PdfLine("Right $word.", 365f, y), PdfLine("Left $word.", 72f, y))
+        }
+        val segments = (parse(TestPdfs.textPdf(listOf(lines))).result as SegmentationResult.Parsed).segments
+        assertEquals(
+            listOf("Left one. Left two. Left three.", "Right one. Right two. Right three."),
+            segments.map { it.text }
+        )
+    }
+
     private data class Case(val name: String, val bytes: () -> ByteArray, val reason: UnsupportedReason)
 
     @Test
@@ -68,7 +93,13 @@ class PdfImporterTest {
                 { TestPdfs.textPdf(listOf(TestPdfs.samplePage("1 Arrays")), password = "secret") },
                 UnsupportedReason.ENCRYPTED
             ),
-            Case("不是 PDF", { "plain text, not a pdf".toByteArray() }, UnsupportedReason.UNREADABLE)
+            Case("不是 PDF", { "plain text, not a pdf".toByteArray() }, UnsupportedReason.UNREADABLE),
+            // Codex 第 1 轮：页面的 /B 是整数时 PdfBox 抛 ClassCastException，也要返回结果而不是抛出
+            Case(
+                "页面字典损坏",
+                { TestPdfs.textPdf(listOf(TestPdfs.samplePage("1 Arrays")), corruptBeads = true) },
+                UnsupportedReason.UNREADABLE
+            )
         )
         for (case in cases) {
             val result = parse(case.bytes()).result

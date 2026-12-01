@@ -38,6 +38,9 @@ class PdfTextExtractor(context: Context) {
     } catch (_: LinkageError) {
         // BouncyCastle 已排除（ADR-0004）：需要它的加密方式在解密时找不到类
         PdfExtraction.Unsupported(UnsupportedReason.ENCRYPTED)
+    } catch (@Suppress("TooGenericExceptionCaught") _: RuntimeException) {
+        // 损坏的 PDF 会让 PdfBox 抛各种运行时异常（如页面 /B 写成整数时的 ClassCastException），一律按"无法读取"返回
+        PdfExtraction.Unsupported(UnsupportedReason.UNREADABLE)
     }
 
     private fun extract(document: PDDocument): PdfExtraction = when {
@@ -62,17 +65,24 @@ private val MONO_FONT = Regex("""(^|[+\-])Tt-|CMTT|SFTT|courier|mono|consolas|ty
 
 /** 借 PDFTextStripper 的解析拿到逐字坐标（它已去掉伪粗体的重复字形），按字体与间隙切成 run。 */
 private class RunCollector : PDFTextStripper() {
-    private val pages = mutableListOf<PdfPage>()
+    private val collected = mutableMapOf<Int, List<TextRun>>()
     private var runs = mutableListOf<TextRun>()
 
     init {
         sortByPosition = false
     }
 
+    /**
+     * 每一页都返回一个 [PdfPage]：PDFTextStripper 对没有内容流（/Contents）的页不回调 startPage / endPage，
+     * 这些页按空页补上，页数和页码才与文档一致。
+     */
     fun collect(document: PDDocument): List<PdfPage> {
-        pages.clear()
+        collected.clear()
         getText(document)
-        return pages.toList()
+        return document.pages.mapIndexed { index, page ->
+            val number = index + 1
+            PdfPage(number, page.cropBox.width, page.cropBox.height, collected[number].orEmpty())
+        }
     }
 
     override fun startPage(page: PDPage) {
@@ -80,8 +90,7 @@ private class RunCollector : PDFTextStripper() {
     }
 
     override fun endPage(page: PDPage) {
-        val box = page.cropBox
-        pages += PdfPage(currentPageNo, box.width, box.height, runs.toList())
+        collected[currentPageNo] = runs.toList()
     }
 
     override fun writeString(text: String, textPositions: List<TextPosition>) {
@@ -102,7 +111,8 @@ private class RunCollector : PDFTextStripper() {
         val sameFont = prev.font?.name == next.font?.name && kotlin.math.abs(size - next.fontSizeInPt) <= SIZE_TOLERANCE
         val sameBaseline = kotlin.math.abs(prev.yDirAdj - next.yDirAdj) <= BASELINE_EM * size
         val gap = next.xDirAdj - (prev.xDirAdj + prev.widthDirAdj)
-        return sameFont && sameBaseline && gap <= GAP_EM * size
+        // 间隙两头都要限制：内容流里先画右边再画左边时间隙是很大的负数，不能当成同一个 run
+        return sameFont && sameBaseline && gap in -GAP_EM * size..GAP_EM * size
     }
 
     private fun toRun(glyphs: List<TextPosition>): TextRun {

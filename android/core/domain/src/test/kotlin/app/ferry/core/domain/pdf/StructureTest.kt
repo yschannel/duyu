@@ -70,14 +70,26 @@ class StructureTest {
                     var y = paragraph(100f, "Figure 1.1: A binary heap.")
                     y = paragraph(y, "\u2022 First item in a list.")
                     y = paragraph(y, "\u2022 Second item.")
-                    paragraph(y + 10f, "A data struc-", "ture with e\uFB03cient ops.")
+                    y = paragraph(y + 10f, "A data struc-", "ture with e\uFB03cient ops.")
+                    // 行尾连字符：拼起来的词在文中别处出现过（structure）就去掉；前后两半都是文中别处出现过的词（thread、safe）
+                    // 就保留（thread-safe）；都不满足时当作断词去掉（inter-act → interact，排版断词最常见）
+                    y =
+                        paragraph(
+                            y + 10f,
+                            "Each thread is safe alone; every structure is",
+                            "thread-",
+                            "safe by design."
+                        )
+                    paragraph(y + 10f, "We inter-", "act with data.")
                 }
             ),
             listOf(
                 Expected(CAPTION, "Figure 1.1: A binary heap.", "ch0/sec0/p1"),
                 Expected(LIST_ITEM, "\u2022 First item in a list.", "ch0/sec0/p2"),
                 Expected(LIST_ITEM, "\u2022 Second item.", "ch0/sec0/p3"),
-                Expected(BODY, "A data structure with efficient ops.", "ch0/sec0/p4")
+                Expected(BODY, "A data structure with efficient ops.", "ch0/sec0/p4"),
+                Expected(BODY, "Each thread is safe alone; every structure is thread-safe by design.", "ch0/sec0/p5"),
+                Expected(BODY, "We interact with data.", "ch0/sec0/p6")
             )
         ),
         Case(
@@ -108,7 +120,8 @@ class StructureTest {
                 Expected(BODY, "A hash table maps keys to slots.", "ch1/sec0/p2"),
                 // 行内夹着等宽标识符的正文行不是代码：等宽字符不到 80%
                 Expected(BODY, "merge h2 with h1.left or h1.right:", "ch1/sec0/p3"),
-                Expected(CODE, "int hash(Object x) {\nreturn x.hashCode();\n}", "ch1/sec0/p4"),
+                // 代码块按横坐标还原行首缩进（Codex 第 1 轮阻塞 4）
+                Expected(CODE, "int hash(Object x) {\n  return x.hashCode();\n}", "ch1/sec0/p4"),
                 Expected(THEOREM, "Theorem 3.1. A lookup takes constant expected time.", "ch1/sec0/p5"),
                 Expected(DEFINITION, "Definition 3.2. The load factor is n divided by m.", "ch1/sec0/p6"),
                 // 不足 3 个单词、含数学符号的行是公式（不翻译）；没有数学符号的短句仍是正文

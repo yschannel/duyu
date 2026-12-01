@@ -1,5 +1,6 @@
 package app.ferry.importer
 
+import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
@@ -15,19 +16,23 @@ data class PdfLine(val text: String, val x: Float, val y: Float, val size: Float
 
 /** 测试用 PDF 生成器：内容全是自拟的句子，不含版权内容、学校名称或真实姓名。 */
 object TestPdfs {
-    fun textPdf(pages: List<List<PdfLine>>, password: String? = null): ByteArray = PDDocument().use { document ->
-        pages.forEach { addTextPage(document, it) }
-        if (password != null) {
-            val policy = StandardProtectionPolicy(password, password, AccessPermission())
-            policy.encryptionKeyLength = 128
-            document.protect(policy)
+    /** lines 为空的页不建内容流（页面字典里没有 /Contents）；corruptBeads 把第一页的 /B 写成整数（损坏的文章线索）。 */
+    fun textPdf(pages: List<List<PdfLine>>, password: String? = null, corruptBeads: Boolean = false): ByteArray =
+        PDDocument().use { document ->
+            pages.forEach { addTextPage(document, it) }
+            if (corruptBeads) document.getPage(0).cosObject.setInt(COSName.B, 1)
+            if (password != null) {
+                val policy = StandardProtectionPolicy(password, password, AccessPermission())
+                policy.encryptionKeyLength = 128
+                document.protect(policy)
+            }
+            save(document)
         }
-        save(document)
-    }
 
     private fun addTextPage(document: PDDocument, lines: List<PdfLine>) {
         val page = PDPage(PDRectangle.LETTER)
         document.addPage(page)
+        if (lines.isEmpty()) return
         PDPageContentStream(document, page).use { stream -> lines.forEach { writeLine(stream, it) } }
     }
 

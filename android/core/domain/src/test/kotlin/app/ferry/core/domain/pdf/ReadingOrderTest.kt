@@ -142,18 +142,58 @@ class ReadingOrderTest {
             }
         ),
         Case(
-            "只出现一次的页眉：字号比正文小也去掉",
+            "只出现一次的页眉：落在其他页已确认的页眉位上、字号比正文小，才去掉",
             listOf(
                 page(1) {
+                    line("Chapter 1 Lists", 72f, 40f, size = 8f)
+                    paragraph(100f, "Page one of the chapter has a body line here.")
+                },
+                page(2) {
+                    line("Chapter 1 Lists", 72f, 40f, size = 8f)
+                    paragraph(100f, "Page two of the chapter has a body line here.", indent = 15f)
+                },
+                page(3) {
                     line("Discussion and Exercises   Section 1.3", 72f, 40f, size = 8f)
-                    paragraph(
-                        100f,
-                        "The only page of this short section has a body",
-                        "that is longer than its running head."
-                    )
+                    paragraph(100f, "Page three of the chapter has a body line here.", indent = 15f)
                 }
             ),
-            listOf(BODY to "The only page of this short section has a body that is longer than its running head.")
+            listOf(
+                BODY to "Page one of the chapter has a body line here.",
+                BODY to "Page two of the chapter has a body line here.",
+                BODY to "Page three of the chapter has a body line here."
+            )
+        ),
+        Case(
+            "拿不准就保留（Codex 第 1 轮阻塞 2）：没有页眉位佐证的小字顶行、页首加粗标题、无页码序列佐证的底部数字",
+            listOf(
+                page(1) {
+                    line("Warning: read the appendix first", 72f, 40f, size = 8f)
+                    paragraph(
+                        100f,
+                        "The only page body is longer than the warning above it,",
+                        "and it ends here.",
+                        indent = 15f
+                    )
+                    line("1024", 300f, 750f, size = 9f)
+                }
+            ),
+            listOf(
+                BODY to "Warning: read the appendix first",
+                BODY to "The only page body is longer than the warning above it, and it ends here.",
+                FORMULA to "1024"
+            )
+        ),
+        Case(
+            "两页页首都是加粗的编号标题：去掉页码后文字相同，也不是页眉",
+            (1..2).map { n ->
+                page(n) {
+                    line("$n Introduction", 72f, 40f, bold = true)
+                    paragraph(100f, "Body of section $n starts here.", indent = 15f)
+                }
+            },
+            (1..2).flatMap { n ->
+                listOf(HEADING to "$n Introduction", BODY to "Body of section $n starts here.")
+            }
         ),
         Case(
             "上标比本行顶得高、按顶边排序时单独成行：并回所在行，不切断段落",
