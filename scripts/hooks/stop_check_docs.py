@@ -10,7 +10,8 @@
     （崩溃，已有的 ERROR 不能掩盖它）：照旧拦截，宁可多拦。
 - main 的快照：git archive origin/main 解到本 worktree 的 git 目录下的私有目录（不用 git worktree，
   不登记、不检出、不执行 git 钩子）；所有步骤共用 60 秒预算，保证 finally 清理；每次开跑前只在
-  私有目录里清掉上次被强制终止留下的旧快照；本机 .anon-words 不复制过去。
+  私有目录里清掉上次被强制终止留下的旧快照；私有目录是符号链接或目录联接时不跑、不清；
+  快照的文件清单和 git ls-tree 不一致（如 export-ignore）时不拿它当基线；本机 .anon-words 不复制过去。
 - stdin 里 stop_hook_active 为 true（这一轮已经被拦过一次）：直接放行，避免反复拦截。
 脚本自己的退出码永远是 0：拦截只靠 JSON 表达。.claude/settings.json 里的命令再把启动器（uv）的
 任何失败统一改成退出码 1，于是"退出码 2 = 拦截"这条路完全不用，启动失败只会作为非阻塞错误报告出来。
@@ -23,6 +24,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -61,16 +63,39 @@ def snapshot_area(root: Path = ROOT, timeout: float = 30) -> Path:
     return (root / git_dir if not git_dir.is_absolute() else git_dir) / AREA_NAME
 
 
+def _remove_tree(path: Path) -> None:
+    # git 写的对象文件是只读的，Windows 上要先去掉只读属性才删得掉
+    def force(func: Callable[[str], object], name: str, _exc: BaseException) -> None:
+        try:
+            os.chmod(name, stat.S_IWRITE)
+            func(name)
+        except OSError:
+            pass
+
+    shutil.rmtree(path, onexc=force)
+
+
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()
+
+
 def cleanup_snapshots(area: Path, older_than: float = STALE_SECONDS) -> None:
     """清掉私有目录里上次被强制终止（如 Claude Code 的 hook 超时）后留下的快照；私有目录以外一律不碰。"""
+    if _is_link(area):  # 私有目录被换成符号链接或目录联接时，跟过去就会删到 .git 外面
+        return
     now = time.time()
     for entry in area.iterdir() if area.is_dir() else ():
         try:
-            stale = now - entry.lstat().st_mtime > older_than
+            stale = not _is_link(entry) and now - entry.lstat().st_mtime > older_than
         except OSError:
             continue
         if stale:
-            shutil.rmtree(entry, ignore_errors=True)
+            _remove_tree(entry)
+
+
+def _tracked(root: Path, commit: str, timeout: float) -> set[str]:
+    listing = _git(root, "ls-tree", "-r", "-z", "--name-only", commit, timeout=timeout)
+    return {name.decode("utf-8") for name in listing.split(b"\0") if name}
 
 
 def main_errors(root: Path = ROOT, timeout: float = MAIN_TIMEOUT) -> set[str] | None:
@@ -89,20 +114,29 @@ def main_errors(root: Path = ROOT, timeout: float = MAIN_TIMEOUT) -> set[str] | 
     tree: Path | None = None
     try:
         area = snapshot_area(root, timeout=left())
+        if _is_link(area):
+            return None
         cleanup_snapshots(area)
         area.mkdir(exist_ok=True)
+        if _is_link(area):
+            return None
         tree = Path(tempfile.mkdtemp(dir=area))
-        archive = _git(root, "archive", "--format=tar", "origin/main", timeout=left())
+        commit = _git(root, "rev-parse", "--verify", "origin/main^{commit}", timeout=left()).decode().strip()
+        archive = _git(root, "archive", "--format=tar", commit, timeout=left())
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            if {m.name for m in tar.getmembers() if not m.isdir()} != _tracked(root, commit, left()):
+                return None  # export-ignore 等让快照少了文件：拿它当基线会把新错误误判成已有的
             tar.extractall(tree, filter="data")
-        # 快照自成一个仓库：check-docs 用 git ls-files 列文件，未跟踪的文件也会列出
+        # 快照自成一个仓库，并把全部文件加进索引：check-docs 用 git ls-files 列文件，
+        # 已跟踪但被 .gitignore 匹配的文件（main 上 git add -f 进去的）也要列出来
         _git(tree, "init", "-q", timeout=left())
+        _git(tree, "add", "-A", "-f", timeout=left())
         return error_lines(run_check_docs(tree, timeout=left()).stdout)
     except (OSError, subprocess.SubprocessError, tarfile.TarError):
         return None
     finally:
         if tree is not None:
-            shutil.rmtree(tree, ignore_errors=True)
+            _remove_tree(tree)
 
 
 def already_blocked(raw: str) -> bool:
