@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
-from app.api.auth import TokenProtectedRoute
+from app.api.auth import TOKEN_SECURITY, TokenProtectedRoute
 from app.api.boundary import segment_line, translate_input
 from app.contract.common import CourseContext, ErrorCode
 from app.contract.translate import (
@@ -25,7 +25,7 @@ from app.llm.errors import LlmError
 from app.services.types import TranslateInput, Translator
 
 logger = logging.getLogger("duyu.api")
-router = APIRouter(route_class=TokenProtectedRoute)
+router = APIRouter(route_class=TokenProtectedRoute, dependencies=TOKEN_SECURITY)
 
 NDJSON = "application/x-ndjson"
 

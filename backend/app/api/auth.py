@@ -9,14 +9,22 @@
 import hmac
 from collections.abc import Awaitable, Callable
 
-from fastapi import Request, Response
+from fastapi import Request, Response, Security
 from fastapi.routing import APIRoute
+from fastapi.security import APIKeyHeader
 
 from app.api.errors import ApiError
 from app.config import Settings
 from app.contract.common import ErrorCode
 
 TOKEN_HEADER = "X-Duyu-Token"
+
+# 只用于在 OpenAPI 里声明令牌头（auto_error=False：不在这里校验）；
+# 真正的校验在 TokenProtectedRoute，它在解析请求体之前执行。受保护的路由用 TOKEN_SECURITY 作为依赖。
+_token_scheme = APIKeyHeader(
+    name=TOKEN_HEADER, auto_error=False, description="内测令牌（backend-api.md 第 0 节）"
+)
+TOKEN_SECURITY = [Security(_token_scheme)]
 
 
 def require_token(request: Request) -> None:

@@ -8,12 +8,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 
-from app.api.auth import TokenProtectedRoute
+from app.api.auth import TOKEN_SECURITY, TokenProtectedRoute
 from app.api.boundary import extract_inputs, extraction_to_wire
 from app.contract.extract import ExtractRequest, ExtractResponse
 from app.services.types import TermExtractor
 
-router = APIRouter(route_class=TokenProtectedRoute)
+router = APIRouter(route_class=TokenProtectedRoute, dependencies=TOKEN_SECURITY)
 
 
 def get_term_extractor(request: Request) -> TermExtractor:
