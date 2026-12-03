@@ -52,6 +52,9 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
     implementation(project(":core:database"))
+    implementation(project(":core:designsystem"))
+    // FerryDatabase 继承 RoomDatabase：app 的 Hilt 模块建库要用到 Room 本身（与 core:database 同一版本，APK 里本来就有）
+    implementation(libs.room.runtime)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -73,4 +76,8 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
+    // T-11：ViewModel 测试和"切换模式后视口不变"的 Compose UI 测试（本人 2026-12-02 同意，只在测试里用）
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

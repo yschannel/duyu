@@ -5,3 +5,4 @@
 | 功能 | 入口（用户怎么到达） | 主要代码 | 怎么验证 |
 |---|---|---|---|
 | （暂无，T-16 起开始填写） | | | |
+| 阅读页（原文 / 对照） | 暂无文档列表：`adb shell am start -S -n app.ferry/.MainActivity --es docId <文档 id>`（`-S` 先停掉旧实例，否则 extras 会被丢掉）；debug 构建用 `--ez seed_demo true` 代替 docId， 写入 300 段示例文档后打开 | `android/app/src/main/kotlin/app/ferry/reader/`、`core/designsystem/AiLabel.kt`、`core/domain/translation/BindingFingerprint.kt` | `./gradlew :app:testDebugUnitTest --tests "app.ferry.reader.*"`（含切换模式后视口顶部不变的 UI 测试）、`verifyRoborazziDebug`（`reader_*`、`ai_label_*`） |
