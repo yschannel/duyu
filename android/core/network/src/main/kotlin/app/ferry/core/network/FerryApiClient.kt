@@ -28,14 +28,22 @@ import okhttp3.Response
  * - 429 按 [retryPolicy] 退避重试，其余错误码映射成 [ApiFailure] 交给上层；
  * - 阻塞的网络读写在 [ioDispatcher] 上执行；退避等待在调用方的协程里，测试可用虚拟时间。
  * - 不记录任何日志：请求体含用户原文，令牌也不能出现在日志里。
+ * - 不跟随任何重定向（注入的客户端开着也一样）：OkHttp 跨源重定向只去掉 `Authorization` 等内置敏感头，
+ *   自定义的 `X-Duyu-Token` 会被带到别的源，307/308 还会连正文（用户原文）一起转发。契约里没有重定向，
+ *   3xx 一律按契约外响应 [ApiFailure.Unexpected] 处理。
  */
 class FerryApiClient(
     private val baseUrl: HttpUrl,
     private val tokenProvider: TokenProvider,
-    private val httpClient: OkHttpClient = OkHttpClient(),
+    httpClient: OkHttpClient = OkHttpClient(),
     private val retryPolicy: RetryPolicy = RetryPolicy(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
+    private val httpClient: OkHttpClient = httpClient.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
     /** `POST /v1/terms/extract`。 */
     suspend fun extractTerms(request: ExtractRequest): ApiResult<ExtractResponse> {
         val json = FerryJson.encodeToString(ExtractRequest.serializer(), request)
@@ -72,20 +80,24 @@ class FerryApiClient(
         response.use { for (event in NdjsonStreamReader.read(it.body.source())) emit(event) }
     }.flowOn(ioDispatcher)
 
-    /** 发出请求，拿到 2xx 响应或一个失败；没有令牌时不发请求；429 在这里退避重试。 */
+    /** 发出请求，拿到 2xx 响应或一个失败；429 在这里退避重试，每次重试都重新取令牌。 */
     private suspend fun open(path: String, json: String): Opened {
-        val token = tokenProvider.currentToken()?.takeIf { it.isNotBlank() }
-            ?: return Opened.Failed(ApiFailure.Unauthorized)
-        val request = buildRequest(path, json, token)
-        var outcome = executeOnce(request)
+        var outcome = sendOnce(path, json)
         var attempt = 0
         while (outcome is Opened.Failed) {
             val wait = retryPolicy.delayMillisFor(outcome.failure, attempt) ?: break
             delay(wait)
             attempt++
-            outcome = executeOnce(request)
+            outcome = sendOnce(path, json)
         }
         return outcome
+    }
+
+    /** 没有可用令牌时不发请求，直接给 [ApiFailure.Unauthorized]。 */
+    private suspend fun sendOnce(path: String, json: String): Opened {
+        val token = tokenProvider.currentToken()?.takeIf(::isValidToken)
+            ?: return Opened.Failed(ApiFailure.Unauthorized)
+        return executeOnce(buildRequest(path, json, token))
     }
 
     private suspend fun executeOnce(request: Request): Opened = try {
@@ -119,5 +131,12 @@ class FerryApiClient(
     companion object {
         const val TOKEN_HEADER = "X-Duyu-Token"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        /**
+         * 令牌只允许可见 ASCII（`!`..`~`）。其他字符交给 OkHttp 会抛出 IllegalArgumentException，
+         * 而它的消息里带着头的值（OkHttp 只对 `Authorization` 等内置敏感头省略），令牌会进崩溃日志；
+         * 所以在这里先挡下，按没有令牌处理。
+         */
+        private fun isValidToken(token: String): Boolean = token.isNotEmpty() && token.all { it in '!'..'~' }
     }
 }

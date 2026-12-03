@@ -20,8 +20,13 @@ data class CourseContextDto(
     @SerialName("syllabus_keywords") val syllabusKeywords: List<String>
 )
 
+/** 段落原文只出现在序列化的请求体里；toString 只给长度，防止原文经日志或崩溃报告外泄（AGENTS.md 第 5 节）。 */
+internal fun redacted(text: String): String = "<${text.length} chars>"
+
 @Serializable
-data class ExtractSegmentDto(val id: String, val text: String, val role: String)
+data class ExtractSegmentDto(val id: String, val text: String, val role: String) {
+    override fun toString(): String = "ExtractSegmentDto(id=$id, text=${redacted(text)}, role=$role)"
+}
 
 @Serializable
 data class ExtractRequest(val course: CourseContextDto, val segments: List<ExtractSegmentDto>)
@@ -38,7 +43,10 @@ data class BindingDto(
 )
 
 @Serializable
-data class TranslateSegmentDto(val id: String, val text: String, val role: String, val bindings: List<BindingDto>)
+data class TranslateSegmentDto(val id: String, val text: String, val role: String, val bindings: List<BindingDto>) {
+    override fun toString(): String =
+        "TranslateSegmentDto(id=$id, text=${redacted(text)}, role=$role, bindings=$bindings)"
+}
 
 @Serializable
 data class TranslateRequest(

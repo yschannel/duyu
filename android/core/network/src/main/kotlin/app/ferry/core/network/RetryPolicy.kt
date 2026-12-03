@@ -26,7 +26,8 @@ data class RetryPolicy(val maxRetries: Int = 2, val defaultDelaySeconds: Long = 
 
 /**
  * 内测令牌的提供者（backend-api.md 第 0 节）。令牌只经这个接口注入，网络层不保存、不打印；
- * 每次请求都重新取一次，换令牌后立即生效。返回 null 或空白表示还没有令牌，此时不发请求。
+ * 每次发请求（含 429 的重试）都重新取一次，换令牌后立即生效。返回 null、空串或含可见 ASCII 以外的字符
+ * （空白、换行、非 ASCII）时视为没有可用令牌，不发请求，返回 [ApiFailure.Unauthorized]。
  */
 fun interface TokenProvider {
     fun currentToken(): String?

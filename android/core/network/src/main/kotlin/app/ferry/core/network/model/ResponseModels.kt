@@ -46,7 +46,11 @@ data class SegmentResultDto(
     val confidence: Double,
     @SerialName("model_id") val modelId: String,
     @SerialName("prompt_version") val promptVersion: String
-)
+) {
+    /** 译文是用户原文的翻译，同样只给长度。 */
+    override fun toString(): String = "SegmentResultDto(segmentId=$segmentId, text=${redacted(text)}, " +
+        "termUsage=$termUsage, flags=$flags, confidence=$confidence, modelId=$modelId, promptVersion=$promptVersion)"
+}
 
 @Serializable
 data class TermUsageDto(
