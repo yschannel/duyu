@@ -18,10 +18,11 @@ data class CourseContextDto(
     val subject: String,
     val textbook: String,
     @SerialName("syllabus_keywords") val syllabusKeywords: List<String>
-)
-
-/** 段落原文只出现在序列化的请求体里；toString 只给长度，防止原文经日志或崩溃报告外泄（AGENTS.md 第 5 节）。 */
-internal fun redacted(text: String): String = "<${text.length} chars>"
+) {
+    // 课程名、教材名、大纲关键词由用户填写，同样不打印（toString 规则见 Redaction.kt）
+    override fun toString(): String = "CourseContextDto(courseName=${redacted(courseName)}, subject=$subject, " +
+        "textbook=${redacted(textbook)}, syllabusKeywords=${redacted(syllabusKeywords)})"
+}
 
 @Serializable
 data class ExtractSegmentDto(val id: String, val text: String, val role: String) {
@@ -40,7 +41,11 @@ data class BindingDto(
     val translation: String,
     val authority: String,
     val confidence: Double
-)
+) {
+    // source 是原文片段，术语覆盖整段（如短标题）时就是整段原文
+    override fun toString(): String = "BindingDto(termId=$termId, source=${redacted(source)}, start=$start, " +
+        "end=$end, translation=${redacted(translation)}, authority=$authority, confidence=$confidence)"
+}
 
 @Serializable
 data class TranslateSegmentDto(val id: String, val text: String, val role: String, val bindings: List<BindingDto>) {

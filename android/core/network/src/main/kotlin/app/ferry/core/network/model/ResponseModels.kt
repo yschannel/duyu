@@ -3,7 +3,11 @@ package app.ferry.core.network.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** `/v1/terms/extract` 的响应（backend-api.md 第 2 节）。 */
+/**
+ * 响应模型。含原文、译文、术语、释义的字段在 toString 里只给长度，规则见 Redaction.kt。
+ *
+ * `/v1/terms/extract` 的响应（backend-api.md 第 2 节）。
+ */
 @Serializable
 data class ExtractResponse(
     val terms: List<ExtractedTermDto>,
@@ -18,7 +22,10 @@ data class ExtractedTermDto(
     val senses: List<SenseDto>,
     @SerialName("chosen_sense_index") val chosenSenseIndex: StrictInt,
     val confidence: Double
-)
+) {
+    override fun toString(): String = "ExtractedTermDto(lemma=${redacted(lemma)}, occurrences=$occurrences, " +
+        "senses=$senses, chosenSenseIndex=$chosenSenseIndex, confidence=$confidence)"
+}
 
 @Serializable
 data class OccurrenceDto(
@@ -26,7 +33,10 @@ data class OccurrenceDto(
     val start: StrictInt,
     val end: StrictInt,
     val surface: String
-)
+) {
+    override fun toString(): String =
+        "OccurrenceDto(segmentId=$segmentId, start=$start, end=$end, surface=${redacted(surface)})"
+}
 
 @Serializable
 data class SenseDto(
@@ -34,7 +44,10 @@ data class SenseDto(
     val translation: String,
     val gloss: String,
     val authority: String
-)
+) {
+    override fun toString(): String = "SenseDto(subjectTag=$subjectTag, translation=${redacted(translation)}, " +
+        "gloss=${redacted(gloss)}, authority=$authority)"
+}
 
 /** NDJSON 流里 `type = "segment"` 的一行（backend-api.md 第 3 节）。 */
 @Serializable
@@ -47,7 +60,6 @@ data class SegmentResultDto(
     @SerialName("model_id") val modelId: String,
     @SerialName("prompt_version") val promptVersion: String
 ) {
-    /** 译文是用户原文的翻译，同样只给长度。 */
     override fun toString(): String = "SegmentResultDto(segmentId=$segmentId, text=${redacted(text)}, " +
         "termUsage=$termUsage, flags=$flags, confidence=$confidence, modelId=$modelId, promptVersion=$promptVersion)"
 }
@@ -58,7 +70,10 @@ data class TermUsageDto(
     val source: String,
     @SerialName("used_translation") val usedTranslation: String,
     val matched: Boolean
-)
+) {
+    override fun toString(): String = "TermUsageDto(termId=$termId, source=${redacted(source)}, " +
+        "usedTranslation=${redacted(usedTranslation)}, matched=$matched)"
+}
 
 /** 疑点：`kind` 用字符串，服务端以后新增的种类也能原样交给界面展示。 */
 @Serializable
@@ -70,7 +85,11 @@ data class SuspectFlagDto(
     @SerialName("target_end") val targetEnd: StrictInt?,
     val detail: String,
     val alternatives: List<String>
-)
+) {
+    override fun toString(): String = "SuspectFlagDto(kind=$kind, sourceStart=$sourceStart, sourceEnd=$sourceEnd, " +
+        "targetStart=$targetStart, targetEnd=$targetEnd, detail=${redacted(detail)}, " +
+        "alternatives=${redacted(alternatives)})"
+}
 
 @Serializable
 data class SegmentErrorDto(@SerialName("segment_id") val segmentId: String, val code: String)
