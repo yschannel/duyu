@@ -241,10 +241,11 @@ def test_missing_file_fails(tmp_path: Path) -> None:
     ],
 )
 def test_legitimate_term_shapes_are_accepted(tmp_path: Path, lemma: str) -> None:
-    entries = [_entry(lemma), _entry("binary heap", aliases=[f"{lemma} variant"])]
-    lexicon = load_seed_lexicon(_write(tmp_path, entries))
-    assert lexicon.entries[0].lemma == lemma
-    assert lexicon.entries[1].aliases == (f"{lemma} variant",)
+    # lemma 和别名各用原始词形单独加载一次，别名不额外拼词，免得拼进去的词充当核心词
+    as_lemma = load_seed_lexicon(_write(tmp_path, [_entry(lemma)]))
+    assert as_lemma.entries[0].lemma == lemma
+    as_alias = load_seed_lexicon(_write(tmp_path, [_entry("binary heap", aliases=[lemma])]))
+    assert as_alias.entries[0].aliases == (lemma,)
 
 
 def test_duplicate_key_inside_entry_is_located(tmp_path: Path) -> None:
