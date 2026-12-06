@@ -9,11 +9,11 @@
 
 | 文件 | 学科 | `subject_tag` | 版本 |
 |---|---|---|---|
-| `seed_cs.json` | 数据结构与算法 | `ds` | v0（T-13，217 条） |
+| `seed_cs.json` | 数据结构与算法 | `ds` | v0（T-13，218 条） |
 
 ## 格式（`version = 1`）
 
-UTF-8 JSON，不带 BOM，同一个对象里不能有重复的键。顶层只有两个字段：
+UTF-8 JSON，不带 BOM，同一个对象里不能有重复的键；`version` 必须是整数 1（`true`、`1.0` 都不行）。顶层只有两个字段：
 
 ```json
 {
@@ -28,28 +28,32 @@ UTF-8 JSON，不带 BOM，同一个对象里不能有重复的键。顶层只有
 
 | 字段 | 必填 | 规则 |
 |---|---|---|
-| `lemma` | 是 | 英文词形，只能用字母、数字、空格、`'`、`+`、`-`，至少含两个字母；首尾不能有空白，中间不能有连续空白 |
+| `lemma` | 是 | 英文词形，见下面"公式和变量名不收"；首尾不能有空白，中间不能有连续空白 |
 | `subject_tag` | 是 | 小写字母开头，只含小写字母、数字、`_`；与 `ExtractedSense.subject_tag` 是同一个值 |
 | `topic` | 是 | `general`、`complexity`、`linear_list`、`stack_queue`、`tree`、`heap`、`hash`、`graph`、`sort`、`search` 之一（只用来检查覆盖面和分层抽检） |
 | `translation` | 是 | 中文译名，至少含一个汉字，首尾不能有空白 |
-| `gloss` | 是 | 中文释义，不超过 60 个字符（`GLOSS_MAX_LEN`），首尾不能有空白 |
+| `gloss` | 是 | 中文释义，至少含一个汉字，不超过 60 个字符（`GLOSS_MAX_LEN`），首尾不能有空白 |
 | `aliases` | 否 | 同一术语的其他写法（复数、连字符写法、缩写等），每一项都按 `lemma` 的规则校验 |
 
 多出未知字段一律报错。
 
 ## 唯一性
 
-- lemmaKey 的算法与 `data-model.md` 第 1 节一致：转小写、合并连续空白（包括 U+00A0）、去首尾空白。lemma 限定为 ASCII，所以 Python 的 `str.lower()` 和 Kotlin 的 `lowercase(Locale.ROOT)` 算出的结果相同。
+- lemmaKey 的算法与 `data-model.md` 第 1 节一致：转小写、合并连续空白（包括 U+00A0）、去首尾空白。"空白"与 Kotlin `Char.isWhitespace()` 对齐：Python 的 `str.isspace()` 把 U+0085 也算作空白，这里把它排除掉。lemma 限定为 ASCII，所以 Python 的 `str.lower()` 和 Kotlin 的 `lowercase(Locale.ROOT)` 算出的结果相同。
 - 在同一个 `subject_tag` 下，所有条目的 `lemma` 和 `aliases` 合在一起，按 lemmaKey 两两不能相同：别名不能与其他条目的 lemma 或别名撞，也不能与自己的 lemma 撞。
 - 不同 `subject_tag` 下可以有相同的 lemma（例如 `key`）。
 
 ## 公式和变量名不收
 
-按 AGENTS.md 第 5 节，词库只收术语，不收单个变量（`n`、`x`）、符号（`Θ`）或公式（`O(n log n)`）。上面 `lemma` 的字符规则会把这些挡在外面。
+按 AGENTS.md 第 5 节，词库只收术语，不收单个变量（`n`、`x`）、符号（`Θ`）或公式（`O(n log n)`、`x+y`、`x - y`）。`lemma` 和每个别名都按下面的规则校验：
+
+- 按空格切成词。每个词由若干段字母、数字（可以带撇号）用 `-` 连接而成，`+` 只能出现在某一段的末尾（`B+ tree`、`B+-tree` 可以，`x+y` 不行）；
+- 至少有一个词含两个及以上字母；
+- 单独的单字母词最多一个（`B tree`、`k-way merge` 可以，`n log n`、`x y` 不行）。
 
 ## 出错时
 
-加载时只要有一处不合规（JSON 写错、不是 UTF-8、缺字段、空值、重复、冲突、超长），就抛 `SeedLexiconError`，错误信息里带文件路径、`entries[i]` 和 lemma，不会跳过任何一条。
+加载时只要有一处不合规（JSON 写错、不是 UTF-8、缺字段、空值、重复、冲突、超长），就抛 `SeedLexiconError`，错误信息里带文件路径、`entries[i]` 和 lemma，不会跳过任何一条。条目内部有重复的 JSON 键时，同样指出是哪一条。默认词库（`load_default_seed_lexicon`）还要求至少 150 条（`MIN_DEFAULT_ENTRIES`），防止被误清空。
 
 ## 来源与审校
 

@@ -15,12 +15,17 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 SUPPORTED_VERSION = 1
 GLOSS_MAX_LEN = 60
+MIN_DEFAULT_ENTRIES = 150
 DEFAULT_SEED_PATH = Path(__file__).resolve().parents[2] / "data" / "seed_cs.json"
 
-# 术语只收英文词形：字母、数字、空格、撇号、加号、连字符，且至少两个字母。
-# 这样单个变量（n、x）、符号（Θ）和公式（O(n log n)）都进不来（AGENTS.md 第 5 节）。
-_TERM_SHAPE = re.compile(r"[A-Za-z0-9'+\- ]+")
-_CJK = re.compile(r"[一-鿿]")
+# 术语只收英文词形（AGENTS.md 第 5 节：公式和变量名不收）。按空格切成词，每个词是
+# 若干段字母数字（可带撇号）用连字符相连，加号只能跟在一段末尾（B+ tree、B+-tree）；
+# 至少有一个词含两个以上字母，单独的单字母词最多一个（B tree 可以，n log n 不行）。
+# 这样单个变量（n）、符号（Θ）、x+y、x - y、O(n log n) 都进不来。
+_TERM_WORD = re.compile(r"[A-Za-z0-9']+\+*(?:-[A-Za-z0-9']+\+*)*")
+# lemmaKey 的空白与 Kotlin Char.isWhitespace() 一致：Python 的空白去掉 U+0085（NEL）
+_WHITESPACE = re.compile(r"[^\S\x85]+")
+_CJK = re.compile(r"[\u4e00-\u9fff]")
 
 
 class Topic(StrEnum):
@@ -40,18 +45,38 @@ class SeedLexiconError(ValueError):
     """种子词库无法加载；消息指出是哪个文件、哪一条。"""
 
 
+def _collapse_whitespace(text: str) -> str:
+    return " ".join(part for part in _WHITESPACE.split(text) if part)
+
+
 def lemma_key(lemma: str) -> str:
     """data-model.md 第 1 节：转小写、合并连续空白（含 U+00A0）、去首尾空白。"""
-    return " ".join(lemma.split()).lower()
+    return _collapse_whitespace(lemma).lower()
+
+
+def _is_term(value: str) -> bool:
+    words = value.split(" ")
+    if not all(_TERM_WORD.fullmatch(word) for word in words):
+        return False
+    if not any(sum(c.isalpha() for c in word) >= 2 for word in words):
+        return False
+    return sum(len(word) == 1 and word.isalpha() for word in words) <= 1
 
 
 def _check_term(value: str) -> str:
     if not value.strip():
         raise ValueError("不能为空")
-    if value != " ".join(value.split()):
+    if value != _collapse_whitespace(value):
         raise ValueError(f"{value!r} 首尾不能有空白，中间不能有连续空白")
-    if not _TERM_SHAPE.fullmatch(value) or sum(c.isalpha() for c in value) < 2:
+    if not _is_term(value):
         raise ValueError(f"{value!r} 不是术语：只收英文词形，不收单个变量、符号或公式")
+    return value
+
+
+def _check_chinese(value: str) -> str:
+    _check_text(value)
+    if not _CJK.search(value):
+        raise ValueError(f"{value!r} 里没有中文")
     return value
 
 
@@ -88,15 +113,12 @@ class SeedEntry(BaseModel):
     @field_validator("translation")
     @classmethod
     def _translation(cls, value: str) -> str:
-        _check_text(value)
-        if not _CJK.search(value):
-            raise ValueError(f"{value!r} 里没有中文")
-        return value
+        return _check_chinese(value)
 
     @field_validator("gloss")
     @classmethod
     def _gloss(cls, value: str) -> str:
-        return _check_text(value)
+        return _check_chinese(value)
 
 
 class SeedLexicon:
@@ -113,13 +135,25 @@ class SeedLexicon:
         return self._index.get((subject_tag, lemma_key(surface)))
 
 
-def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
+class _JsonObject(dict[str, Any]):
+    """JSON 对象；先记下重复的键，等知道它是哪一条时再报错，好指出位置。"""
+
+    duplicate_keys: tuple[str, ...] = ()
+
+
+def _keep_duplicate_keys(pairs: list[tuple[str, Any]]) -> _JsonObject:
+    result = _JsonObject()
+    duplicates: list[str] = []
     for key, value in pairs:
         if key in result:
-            raise SeedLexiconError(f"JSON 对象里键 {key!r} 重复")
+            duplicates.append(key)
         result[key] = value
+    result.duplicate_keys = tuple(duplicates)
     return result
+
+
+def _duplicate_keys(value: object) -> tuple[str, ...]:
+    return value.duplicate_keys if isinstance(value, _JsonObject) else ()
 
 
 def _read_json(path: Path) -> object:
@@ -134,11 +168,9 @@ def _read_json(path: Path) -> object:
     except UnicodeDecodeError as exc:
         raise SeedLexiconError(f"种子词库 {path} 不是 UTF-8：{exc}") from exc
     try:
-        return json.loads(text, object_pairs_hook=_no_duplicate_keys)
+        return json.loads(text, object_pairs_hook=_keep_duplicate_keys)
     except json.JSONDecodeError as exc:
         raise SeedLexiconError(f"种子词库 {path} 不是合法 JSON：{exc}") from exc
-    except SeedLexiconError as exc:
-        raise SeedLexiconError(f"种子词库 {path}：{exc}") from exc
 
 
 def _entry_label(index: int, item: object) -> str:
@@ -147,6 +179,8 @@ def _entry_label(index: int, item: object) -> str:
 
 
 def _parse_entry(index: int, item: object) -> SeedEntry:
+    if duplicates := _duplicate_keys(item):
+        raise SeedLexiconError(f"{_entry_label(index, item)}：JSON 键 {list(duplicates)} 重复")
     try:
         return SeedEntry.model_validate(item)
     except ValidationError as exc:
@@ -176,11 +210,15 @@ def _check_unique(entries: list[SeedEntry]) -> None:
 def parse_seed_lexicon(document: object) -> SeedLexicon:
     if not isinstance(document, dict):
         raise SeedLexiconError("顶层必须是 JSON 对象")
+    if duplicates := _duplicate_keys(document):
+        raise SeedLexiconError(f"顶层 JSON 键 {list(duplicates)} 重复")
     extra = set(document) - {"version", "entries"}
     if extra:
         raise SeedLexiconError(f"顶层有未知字段：{sorted(extra)}")
-    if document.get("version") != SUPPORTED_VERSION:
-        raise SeedLexiconError(f"version 必须是 {SUPPORTED_VERSION}")
+    version = document.get("version")
+    # True == 1、1.0 == 1 在 Python 里都成立，所以先查类型
+    if type(version) is not int or version != SUPPORTED_VERSION:
+        raise SeedLexiconError(f"version 必须是整数 {SUPPORTED_VERSION}")
     items = document.get("entries")
     if not isinstance(items, list):
         raise SeedLexiconError("entries 必须是数组")
@@ -189,14 +227,19 @@ def parse_seed_lexicon(document: object) -> SeedLexicon:
     return SeedLexicon(tuple(entries))
 
 
-def load_seed_lexicon(path: Path) -> SeedLexicon:
+def load_seed_lexicon(path: Path, *, min_entries: int = 0) -> SeedLexicon:
     document = _read_json(path)
     try:
-        return parse_seed_lexicon(document)
+        lexicon = parse_seed_lexicon(document)
     except SeedLexiconError as exc:
         raise SeedLexiconError(f"种子词库 {path}：{exc}") from exc
+    if len(lexicon.entries) < min_entries:
+        raise SeedLexiconError(
+            f"种子词库 {path} 只有 {len(lexicon.entries)} 条，少于 {min_entries} 条"
+        )
+    return lexicon
 
 
 @lru_cache(maxsize=1)
 def load_default_seed_lexicon() -> SeedLexicon:
-    return load_seed_lexicon(DEFAULT_SEED_PATH)
+    return load_seed_lexicon(DEFAULT_SEED_PATH, min_entries=MIN_DEFAULT_ENTRIES)

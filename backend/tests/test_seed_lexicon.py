@@ -8,6 +8,7 @@ import pytest
 
 from app.terms.seed import (
     GLOSS_MAX_LEN,
+    MIN_DEFAULT_ENTRIES,
     SeedLexiconError,
     Topic,
     lemma_key,
@@ -60,9 +61,11 @@ def test_real_seed_file_loads_and_covers_all_topics() -> None:
         ("binary heap", "binary heap"),
         ("Binary Heap", "binary heap"),
         ("  binary   heap  ", "binary heap"),
-        ("binary heap", "binary heap"),
+        ("binary\u00a0heap", "binary heap"),
         ("binary\t\nheap", "binary heap"),
         ("B+ Tree", "b+ tree"),
+        # Kotlin Char.isWhitespace() 不把 U+0085 当空白，lemmaKey 两端要一致
+        ("binary\u0085heap", "binary\u0085heap"),
     ],
 )
 def test_lemma_key(raw: str, expected: str) -> None:
@@ -124,6 +127,13 @@ BAD_ENTRIES: list[tuple[str, list[dict[str, Any]], list[str]]] = [
     ("lemma 首尾有空白", [_entry(" heap")], ["entries[0]", "lemma"]),
     ("lemma 连续空白", [_entry("binary  heap")], ["entries[0]", "lemma"]),
     ("单个变量", [_entry("n")], ["entries[0]", "lemma"]),
+    ("加法表达式", [_entry("x+y")], ["entries[0]", "lemma"]),
+    ("减法表达式", [_entry("x - y")], ["entries[0]", "lemma"]),
+    ("带单字母变量的式子", [_entry("n log n")], ["entries[0]", "lemma"]),
+    ("两个单字母", [_entry("x y")], ["entries[0]", "lemma"]),
+    ("别名是加法表达式", [_entry("heap", aliases=["x+y"])], ["entries[0]", "aliases"]),
+    ("别名是减法表达式", [_entry("heap", aliases=["x - y"])], ["entries[0]", "aliases"]),
+    ("gloss 没有中文", [_entry("heap", gloss="123")], ["entries[0]", "gloss"]),
     ("公式", [_entry("O(n log n)")], ["entries[0]", "lemma"]),
     ("符号", [_entry("Θ")], ["entries[0]", "lemma"]),
     ("别名是单个变量", [_entry("heap", aliases=["x"])], ["entries[0]", "heap", "aliases"]),
@@ -147,6 +157,11 @@ BAD_ENTRIES: list[tuple[str, list[dict[str, Any]], list[str]]] = [
         "别名与其他条目的别名冲突",
         [_entry("min-heap", aliases=["min heap"]), _entry("minimum heap", aliases=["Min Heap"])],
         ["entries[1]", "minimum heap", "entries[0]", "Min Heap"],
+    ),
+    (
+        "先出现别名、后出现同名 lemma",
+        [_entry("binary heap", aliases=["bin heap"]), _entry("Bin Heap")],
+        ["entries[1]", "Bin Heap", "entries[0]", "bin heap"],
     ),
     (
         "别名与自己的 lemma 相同",
@@ -185,6 +200,8 @@ BAD_FILES: list[tuple[str, bytes, str]] = [
     ("缺 entries", b'{"version": 1}', "entries"),
     ("entries 不是数组", b'{"version": 1, "entries": {}}', "entries"),
     ("版本不支持", b'{"version": 2, "entries": []}', "version"),
+    ("版本是布尔值", b'{"version": true, "entries": []}', "version"),
+    ("版本是小数", b'{"version": 1.0, "entries": []}', "version"),
     ("顶层多余字段", b'{"version": 1, "entries": [], "extra": 1}', "extra"),
 ]
 
@@ -206,3 +223,37 @@ def test_bad_files_fail(tmp_path: Path, content: bytes, fragment: str) -> None:
 def test_missing_file_fails(tmp_path: Path) -> None:
     with pytest.raises(SeedLexiconError):
         load_seed_lexicon(tmp_path / "missing.json")
+
+
+@pytest.mark.parametrize(
+    "lemma",
+    ["B+ tree", "B+-tree", "max-heap", "d-ary heap", "k-way merge", "Prim's algorithm", "2-3 tree"],
+)
+def test_legitimate_term_shapes_are_accepted(tmp_path: Path, lemma: str) -> None:
+    entries = [_entry(lemma), _entry("binary heap", aliases=[f"{lemma} variant"])]
+    lexicon = load_seed_lexicon(_write(tmp_path, entries))
+    assert lexicon.entries[0].lemma == lemma
+    assert lexicon.entries[1].aliases == (f"{lemma} variant",)
+
+
+def test_duplicate_key_inside_entry_is_located(tmp_path: Path) -> None:
+    path = tmp_path / "seed.json"
+    first = json.dumps(_entry("heap"), ensure_ascii=False)
+    second = (
+        '{"lemma": "binary heap", "subject_tag": "ds", "topic": "heap", '
+        '"translation": "二叉堆", "gloss": "甲", "gloss": "乙"}'
+    )
+    path.write_text(f'{{"version": 1, "entries": [{first}, {second}]}}', encoding="utf-8")
+    with pytest.raises(SeedLexiconError) as excinfo:
+        load_seed_lexicon(path)
+    message = str(excinfo.value)
+    for fragment in (str(path), "entries[1]", "binary heap", "gloss", "重复"):
+        assert fragment in message, (fragment, message)
+
+
+def test_default_lexicon_requires_minimum_size(tmp_path: Path) -> None:
+    path = _write(tmp_path, [_entry("heap")])
+    assert len(load_seed_lexicon(path).entries) == 1
+    with pytest.raises(SeedLexiconError) as excinfo:
+        load_seed_lexicon(path, min_entries=MIN_DEFAULT_ENTRIES)
+    assert str(MIN_DEFAULT_ENTRIES) in str(excinfo.value)
