@@ -34,7 +34,7 @@
     {"lemma": "exponential time", "subject_tag": "ds", "topic": "complexity", "translation": "指数时间", "gloss": "运行时间随输入规模按指数增长"},
     {"lemma": "in-place algorithm", "subject_tag": "ds", "topic": "complexity", "translation": "原地算法", "gloss": "除输入本身外只使用常数量额外空间的算法", "aliases": ["in place algorithm"]},
     {"lemma": "recurrence relation", "subject_tag": "ds", "topic": "complexity", "translation": "递推关系", "gloss": "用较小规模的值表示较大规模的值的等式，常用于分析递归算法", "aliases": ["recurrence"]},
-    {"lemma": "master theorem", "subject_tag": "ds", "topic": "complexity", "translation": "主定理", "gloss": "直接给出一类分治递推式渐近解的定理", "aliases": ["master method"]},
+    {"lemma": "master theorem", "subject_tag": "ds", "topic": "complexity", "translation": "主定理", "gloss": "求分治递推式 T(n)=aT(n/b)+f(n) 的渐近解，按 f(n) 与 n^(log_b a) 增长快慢分三种情况", "aliases": ["master method"]},
     {"lemma": "input size", "subject_tag": "ds", "topic": "complexity", "translation": "输入规模", "gloss": "衡量问题实例大小的量，如元素个数", "aliases": ["problem size"]},
     {"lemma": "linear list", "subject_tag": "ds", "topic": "linear_list", "translation": "线性表", "gloss": "由同类数据元素组成的有限序列，元素之间是一对一的先后关系"},
     {"lemma": "sequential list", "subject_tag": "ds", "topic": "linear_list", "translation": "顺序表", "gloss": "用一段连续存储单元依次存放元素的线性表"},
