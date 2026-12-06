@@ -18,11 +18,18 @@ GLOSS_MAX_LEN = 60
 MIN_DEFAULT_ENTRIES = 150
 DEFAULT_SEED_PATH = Path(__file__).resolve().parents[2] / "data" / "seed_cs.json"
 
-# 术语只收英文词形（AGENTS.md 第 5 节：公式和变量名不收）。按空格切成词，每个词是
-# 若干段字母数字（可带撇号）用连字符相连，加号只能跟在一段末尾（B+ tree、B+-tree）；
-# 至少有一个词含两个以上字母，单独的单字母词最多一个（B tree 可以，n log n 不行）。
-# 这样单个变量（n）、符号（Θ）、x+y、x - y、O(n log n) 都进不来。
+# 术语只收英文词形（AGENTS.md 第 5 节：公式和变量名不收）。这是挡住明显公式的护栏，
+# 不是数学表达式解析器；词条内容最终靠人工抽检。规则：
+# 1. 按空格切成词，每个词是若干段字母数字（可带撇号）用连字符相连，加号只能跟在一段
+#    末尾（B+ tree、B+-tree）——挡住 O(n log n)、x+y、x - y、Θ；
+# 2. 必须有一个"核心词"：按空格和连字符切出的某一段是 ≥ 3 个字母的纯字母词（可带撇号），
+#    且不是数学函数名——挡住 a-b、x2-y2、log n、log2 n；k-d tree、s-t cut 有核心词，照常通过；
+# 3. 单独的单字母词最多一个（B tree 可以，n log n tree 不行）。
 _TERM_WORD = re.compile(r"[A-Za-z0-9']+\+*(?:-[A-Za-z0-9']+\+*)*")
+_CORE_WORD = re.compile(r"[A-Za-z']*[A-Za-z]{3,}[A-Za-z']*")
+_MATH_FUNCTIONS = frozenset(
+    {"log", "lg", "ln", "exp", "sin", "cos", "tan", "max", "min", "mod", "sqrt", "gcd", "lcm"}
+)
 # lemmaKey 的空白与 Kotlin Char.isWhitespace() 一致：Python 的空白去掉 U+0085（NEL）
 _WHITESPACE = re.compile(r"[^\S\x85]+")
 _CJK = re.compile(r"[\u4e00-\u9fff]")
@@ -54,11 +61,19 @@ def lemma_key(lemma: str) -> str:
     return _collapse_whitespace(lemma).lower()
 
 
+def _has_core_word(words: list[str]) -> bool:
+    segments = (segment for word in words for segment in word.split("-"))
+    return any(
+        _CORE_WORD.fullmatch(segment) and segment.lower() not in _MATH_FUNCTIONS
+        for segment in segments
+    )
+
+
 def _is_term(value: str) -> bool:
     words = value.split(" ")
     if not all(_TERM_WORD.fullmatch(word) for word in words):
         return False
-    if not any(sum(c.isalpha() for c in word) >= 2 for word in words):
+    if not _has_core_word(words):
         return False
     return sum(len(word) == 1 and word.isalpha() for word in words) <= 1
 

@@ -227,7 +227,18 @@ def test_missing_file_fails(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "lemma",
-    ["B+ tree", "B+-tree", "max-heap", "d-ary heap", "k-way merge", "Prim's algorithm", "2-3 tree"],
+    [
+        "B+ tree",
+        "B+-tree",
+        "max-heap",
+        "d-ary heap",
+        "k-way merge",
+        "Prim's algorithm",
+        "2-3 tree",
+        "k-d tree",
+        "s-t cut",
+        "BST",
+    ],
 )
 def test_legitimate_term_shapes_are_accepted(tmp_path: Path, lemma: str) -> None:
     entries = [_entry(lemma), _entry("binary heap", aliases=[f"{lemma} variant"])]
@@ -257,3 +268,17 @@ def test_default_lexicon_requires_minimum_size(tmp_path: Path) -> None:
     with pytest.raises(SeedLexiconError) as excinfo:
         load_seed_lexicon(path, min_entries=MIN_DEFAULT_ENTRIES)
     assert str(MIN_DEFAULT_ENTRIES) in str(excinfo.value)
+
+
+# 数学表达式：没有"核心词"（≥ 3 个字母、纯字母、不是数学函数名）就不是术语
+FORMULAS = ["a-b", "x-y", "n-m", "x2-y2", "log n", "log2 n", "n log n", "lg n", "max", "ab"]
+
+
+@pytest.mark.parametrize("formula", FORMULAS)
+@pytest.mark.parametrize("field", ["lemma", "aliases"])
+def test_formulas_are_rejected(tmp_path: Path, field: str, formula: str) -> None:
+    entry = _entry(formula) if field == "lemma" else _entry("heap", aliases=[formula])
+    with pytest.raises(SeedLexiconError) as excinfo:
+        load_seed_lexicon(_write(tmp_path, [entry]))
+    message = str(excinfo.value)
+    assert "entries[0]" in message and field in message, message
