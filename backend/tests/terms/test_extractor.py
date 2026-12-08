@@ -183,6 +183,17 @@ def test_two_malformed_answers_raise_upstream_unavailable() -> None:
     assert info.value.code is LlmErrorCode.UPSTREAM_UNAVAILABLE
 
 
+def test_invalid_answers_log_finish_reason_and_length_only(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING)
+    with pytest.raises(LlmError):
+        _run([segment("A splay tree.")], '{"terms": [SECRETANSWER', '{"terms": [SECRETANSWER')
+    assert "finish_reasons=['stop', 'stop']" in caplog.text
+    assert "answer_chars=[23, 23]" in caplog.text
+    assert "SECRETANSWER" not in caplog.text
+
+
 def test_formula_and_code_segments_are_skipped() -> None:
     segments = [
         segment("heap.push(key)", "c1", SegmentRole.CODE),

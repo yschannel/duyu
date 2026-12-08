@@ -1,9 +1,10 @@
 """经网关的术语抽取：实现 `TermExtractor` 协议（backend-api.md 第 2 节）。
 
 1. 种子词库匹配（`matcher.py`），命中的义项 `authority = STANDARD`；
-2. 其余交给模型（提示词 `extract.v1`），每 `CHUNK_SIZE` 段调用一次，并发；回答不合约定格式时
-   同一批再调用一次修复，仍不合格式就抛 `LlmError(UPSTREAM_UNAVAILABLE)`——不退回"只给词库
-   结果"：客户端收到结果就把段落记为已抽取，缺的模型术语以后补不回来；
+2. 其余交给模型（提示词 `extract.v1`），每 `CHUNK_SIZE` 段调用一次，并发（输出上限要给推理
+   留余量）；回答不合约定格式时同一批再调用一次修复，仍不合格式就抛
+   `LlmError(UPSTREAM_UNAVAILABLE)`——不退回"只给词库结果"：客户端收到结果就把段落记为
+   已抽取，缺的模型术语以后补不回来；
 3. 合并规则见 `resolve.py`。`CODE`、`FORMULA` 段落不匹配、不送模型（公式和变量名不翻译）。
 
 `model_id` 取上游实际返回的型号（可核查）；没有调用模型时为配置的型号。
@@ -31,12 +32,20 @@ __all__ = ["CHUNK_SIZE", "SEED_CONFIDENCE", "SPLIT_CONFIDENCE_CAP", "LlmTermExtr
 
 logger = logging.getLogger("duyu.terms")
 
-CHUNK_SIZE = 10
-MAX_OUTPUT_TOKENS = 4096
+# deepseek-flash 先推理再作答：一批太多时推理用光输出额度，正文为空（实测 10 段 + 4096 必失败）
+CHUNK_SIZE = 5
+MAX_OUTPUT_TOKENS = 16384
 SKIPPED_ROLES = frozenset({SegmentRole.CODE, SegmentRole.FORMULA})
 # Beta 0.1 只有数据结构词库（seed_cs.json，subject_tag = ds）；其他学科只走模型
 SUBJECT_TAGS = {Subject.CS: "ds"}
 GENERAL_TAG = "general"
+
+
+_FINISH_REASONS = frozenset({"stop", "length", ""})
+
+
+def _known_finish(reason: str) -> str:
+    return reason if reason in _FINISH_REASONS else "other"
 
 
 def subject_tag(course: CourseContext) -> str:
@@ -97,7 +106,13 @@ class LlmTermExtractor:
         second = await self._complete(render_repair(self._template, messages, first.text))
         terms = parse_model_terms(second.text)
         if terms is None:
-            logger.warning("extract chunk_segments=%d invalid_answers=2", len(chunk))
+            # 只记本方能枚举的值：finish_reason 映射到固定集合，回答只记长度（可能回显原文）
+            logger.warning(
+                "extract chunk_segments=%d invalid_answers=2 finish_reasons=%s answer_chars=%s",
+                len(chunk),
+                [_known_finish(r.finish_reason) for r in (first, second)],
+                [len(r.text) for r in (first, second)],
+            )
             raise LlmError(LlmErrorCode.UPSTREAM_UNAVAILABLE, "模型两次回答都不合约定格式")
         return _ChunkAnswer(terms, second.model_id, repaired=True)
 
