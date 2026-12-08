@@ -230,3 +230,33 @@ def test_logs_do_not_contain_source_text(caplog: pytest.LogCaptureFixture) -> No
     _run([segment(f"A heap and {marker} splay tree.")], answer(model_term("splay tree")))
     assert marker not in caplog.text
     assert "splay" not in caplog.text
+
+
+def test_chunk_answer_cannot_claim_segments_of_another_chunk() -> None:
+    segments = [segment(f"A quasar here {i}.", f"s{i}") for i in range(CHUNK_SIZE + 1)]
+    last = f"s{CHUNK_SIZE}"
+    first_chunk = answer(model_term("quasar", segment_id=last, senses=[("错的", "g")]))
+    second_chunk = answer(model_term("quasar", segment_id=last, senses=[("对的", "g")]))
+    result, _ = _run(segments, first_chunk, second_chunk)
+    (term,) = result.terms
+    assert [s.translation for s in term.senses] == ["对的"]
+    assert [o.segment_id for o in term.occurrences] == [last]
+
+
+def test_repaired_answer_is_also_limited_to_its_chunk() -> None:
+    segments = [segment(f"A quasar here {i}.", f"s{i}") for i in range(CHUNK_SIZE + 1)]
+    last = f"s{CHUNK_SIZE}"
+    stray = answer(model_term("quasar", segment_id=last, senses=[("错的", "g")]))
+    result, _ = _run(segments, "oops", stray, EMPTY)
+    assert result.terms == ()
+
+
+def test_different_served_models_are_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.WARNING)
+    segments = [segment(f"heap {i}", f"s{i}") for i in range(CHUNK_SIZE + 1)]
+    other = completion(EMPTY)
+    other = Completion(other.text, other.finish_reason, "deepseek-flash-0702", other.usage)
+    provider = RecordingProvider([completion(EMPTY), other])
+    result = asyncio.run(_extractor(provider).extract(COURSE, segments))
+    assert result.model_id == UPSTREAM_MODEL
+    assert "served_models=['deepseek-flash-0601', 'deepseek-flash-0702']" in caplog.text

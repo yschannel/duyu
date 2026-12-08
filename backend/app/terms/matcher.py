@@ -1,7 +1,8 @@
 """在段落原文里找术语：种子词库匹配，以及给模型交回的 surface 定位。
 
 - 整词匹配：前后不能紧挨字母、数字或连字符（`heapsort`、`heap-ordered` 里不算 `heap`）；
-- 不分大小写；词与词之间的空白宽松（换行、不换行空格、连续空格都算一个空白），
+- 只按 ASCII 规则不分大小写（`bınary`、开尔文符号 `K` 不算命中）；
+  词与词之间的空白宽松（换行、不换行空格、连续空格都算一个空白），
   与 lemmaKey 的"合并连续空白"一致；返回的 surface 是原文切片，保持原样；
 - 词库匹配同一位置取最长的写法，结果互不重叠；词库的写法末尾可以多一个 `s` / `es`
   （词库多数条目没收复数别名；不允许的话 `binary search trees` 会被切成词库里的
@@ -23,7 +24,9 @@ _GAP = r"[^\S\x85]+"
 
 
 def _body(surface: str) -> str:
-    return _GAP.join(re.escape(word) for word in surface.split())
+    # 词本身只按 ASCII 规则忽略大小写：Unicode 折叠会让 `bınary`、开尔文符号 `K` 命中
+    # 词库写法，但词库按 lemmaKey 查不到；空白仍按 Unicode 判断（不换行空格算空白）
+    return _GAP.join(f"(?a:{re.escape(word)})" for word in surface.split())
 
 
 def surface_pattern(surfaces: Iterable[str], *, plural: bool = False) -> re.Pattern[str]:
@@ -34,7 +37,7 @@ def surface_pattern(surfaces: Iterable[str], *, plural: bool = False) -> re.Patt
     bodies = sorted({_body(s) for s in surfaces if s.strip()}, key=len, reverse=True)
     if not bodies:
         return re.compile(r"(?!)")
-    suffix = "(?:e?s)?" if plural else ""
+    suffix = "(?a:(?:e?s)?)" if plural else ""
     return re.compile(f"{_BEFORE}(?:{'|'.join(bodies)}){suffix}{_AFTER}", re.IGNORECASE)
 
 

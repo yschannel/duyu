@@ -57,6 +57,16 @@ class _ChunkAnswer:
     terms: tuple[ModelTerm, ...]
     model_id: str
     repaired: bool
+    stray: int  # 写到本批以外段落上的术语，已丢弃
+
+
+def _own(
+    terms: tuple[ModelTerm, ...], chunk: Sequence[SourceSegment], model_id: str, *, repaired: bool
+) -> _ChunkAnswer:
+    """只收本批段落上的术语：别批的段落由别批的回答负责，跨批收下会让错的义项抢先占位。"""
+    ids = {s.id for s in chunk}
+    own = tuple(t for t in terms if t.segment_id in ids)
+    return _ChunkAnswer(own, model_id, repaired=repaired, stray=len(terms) - len(own))
 
 
 def _known_terms(chunk: Sequence[SourceSegment], hits: dict[str, list[SeedHit]]) -> list[str]:
@@ -102,7 +112,7 @@ class LlmTermExtractor:
         first = await self._complete(messages)
         terms = parse_model_terms(first.text)
         if terms is not None:
-            return _ChunkAnswer(terms, first.model_id, repaired=False)
+            return _own(terms, chunk, first.model_id, repaired=False)
         second = await self._complete(render_repair(self._template, messages, first.text))
         terms = parse_model_terms(second.text)
         if terms is None:
@@ -114,7 +124,7 @@ class LlmTermExtractor:
                 [len(r.text) for r in (first, second)],
             )
             raise LlmError(LlmErrorCode.UPSTREAM_UNAVAILABLE, "模型两次回答都不合约定格式")
-        return _ChunkAnswer(terms, second.model_id, repaired=True)
+        return _own(terms, chunk, second.model_id, repaired=True)
 
     async def extract(self, course: CourseContext, segments: Sequence[SourceSegment]) -> Extraction:
         tag = subject_tag(course)
@@ -128,7 +138,7 @@ class LlmTermExtractor:
         resolved = resolve(eligible, hits, model_terms, self._lexicon, tag)
         logger.info(
             "extract segments=%d model_segments=%d chunks=%d repaired=%d terms=%d "
-            "model_terms=%d dropped=%d",
+            "model_terms=%d dropped=%d stray=%d",
             len(segments),
             len(eligible),
             len(chunks),
@@ -136,7 +146,12 @@ class LlmTermExtractor:
             len(resolved.terms),
             len(model_terms),
             resolved.dropped,
+            sum(a.stray for a in answers),
         )
+        served = sorted({a.model_id for a in answers})
+        if len(served) > 1:
+            # 接口只有一个 model_id，取第一批的；不一致时留日志备查（见 PR #74 第 1 轮 P2-02）
+            logger.warning("extract served_models=%s", served)
         return Extraction(
             terms=resolved.terms,
             model_id=answers[0].model_id if answers else self._model_id,

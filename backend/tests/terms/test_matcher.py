@@ -5,6 +5,7 @@ from itertools import pairwise
 import pytest
 
 from app.terms.matcher import SeedMatcher
+from app.terms.seed import load_default_seed_lexicon
 from tests.terms.helpers import small_lexicon
 
 
@@ -52,3 +53,23 @@ def test_hits_do_not_overlap_and_are_sorted() -> None:
     hits = _hits("keys of a complete binary tree heap")
     assert [h[0] for h in hits] == ["key", "complete binary tree", "heap"]
     assert all(a[2] <= b[1] for a, b in pairwise(hits))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a bınary tree",  # 无点 i：Unicode 大小写折叠后等于 I
+        "the Key",  # 开尔文符号：折叠后等于 k
+        "the keу",  # 西里尔 у 不会折叠，作对照
+        "BİNARY TREE",  # 带点大写 I
+    ],
+)
+def test_non_ascii_lookalikes_do_not_match_or_crash(text: str) -> None:
+    for lexicon in (small_lexicon(), load_default_seed_lexicon()):
+        hits = SeedMatcher(lexicon).find("ds", text)
+        assert all(hit.surface.isascii() for hit in hits)
+
+
+def test_non_breaking_space_still_counts_as_a_gap() -> None:
+    (hit,) = SeedMatcher(small_lexicon()).find("ds", "a binary tree")
+    assert hit.entry.lemma == "binary tree"
