@@ -91,3 +91,46 @@ def test_gateway_closed_when_lifespan_exits_with_error(monkeypatch: pytest.Monke
     with pytest.raises(RuntimeError):
         asyncio.run(run())
     assert gateway.closed is True
+
+
+def test_seed_lexicon_is_loaded_at_startup() -> None:
+    from app.terms.seed import MIN_DEFAULT_ENTRIES
+
+    assert len(create_app().state.seed_lexicon.entries) >= MIN_DEFAULT_ENTRIES
+
+
+def test_corrupt_seed_lexicon_fails_at_startup(tmp_path: Path) -> None:
+    from app.terms.seed import SeedLexiconError
+
+    broken = tmp_path / "seed.json"
+    broken.write_text('{"version": 1, "entries": [', encoding="utf-8")
+    with pytest.raises(SeedLexiconError, match=r"seed.json"):
+        create_app(seed_path=broken)
+
+
+def test_too_small_seed_lexicon_fails_at_startup(tmp_path: Path) -> None:
+    from app.terms.seed import SeedLexiconError
+
+    tiny = tmp_path / "seed.json"
+    tiny.write_text('{"version": 1, "entries": []}', encoding="utf-8")
+    with pytest.raises(SeedLexiconError, match="少于"):
+        create_app(seed_path=tiny)
+
+
+def test_without_api_key_extract_uses_mock() -> None:
+    from app.mock.extractor import MockTermExtractor
+
+    assert isinstance(create_app().state.term_extractor, MockTermExtractor)
+
+
+def test_with_api_key_extract_uses_gateway(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.main as main_module
+    from app.terms.extractor import LlmTermExtractor
+
+    gateway = _ClosingGateway()
+    monkeypatch.setattr(main_module, "create_gateway", lambda settings: gateway)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-not-a-real-key")
+    monkeypatch.setenv("LLM_DEFAULT_MODEL", "deepseek-flash")
+    extractor = create_app().state.term_extractor
+    assert isinstance(extractor, LlmTermExtractor)
+    assert extractor.prompt_version == "extract.v1"

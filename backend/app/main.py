@@ -7,6 +7,7 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 
@@ -17,29 +18,38 @@ from app.llm.gateway import LlmGateway, create_gateway
 from app.mock.extractor import MockTermExtractor
 from app.mock.translator import MockTranslator
 from app.services.types import TermExtractor, Translator
+from app.terms.extractor import LlmTermExtractor
+from app.terms.seed import (
+    MIN_DEFAULT_ENTRIES,
+    SeedLexicon,
+    load_default_seed_lexicon,
+    load_seed_lexicon,
+)
 from app.translate.llm_translator import LlmTranslator
 from app.translate.prompt import load_template
 
 API_PREFIX = "/v1"
 TRANSLATE_PROMPT_VERSION = "translate.v1"
+EXTRACT_PROMPT_VERSION = "extract.v1"
 
 logger = logging.getLogger("duyu.app")
 
 
-def _default_translator(settings: Settings) -> tuple[Translator, LlmGateway | None]:
-    """配置了 DEEPSEEK_API_KEY 时用经网关的真实实现（T-09），否则用 mock（T-06）。"""
+def _gateway(settings: Settings) -> LlmGateway | None:
+    """配置了 DEEPSEEK_API_KEY 时建网关（T-09），否则返回 None，翻译和抽取都用 mock（T-06）。"""
     if not settings.deepseek_api_key.get_secret_value():
-        logger.warning("未配置 DEEPSEEK_API_KEY：/v1/translate 使用 mock 实现")
-        return MockTranslator(), None
+        logger.warning("未配置 DEEPSEEK_API_KEY：/v1/translate 与 /v1/terms/extract 使用 mock 实现")
+        return None
     if not settings.llm_default_model:
         raise RuntimeError("配置了 DEEPSEEK_API_KEY，但没有配置 LLM_DEFAULT_MODEL")
-    gateway = create_gateway(settings)
-    translator = LlmTranslator(
-        gateway,
-        model_id=settings.llm_default_model,
-        template=load_template(TRANSLATE_PROMPT_VERSION),
-    )
-    return translator, gateway
+    return create_gateway(settings)
+
+
+def _load_lexicon(seed_path: Path | None) -> SeedLexicon:
+    """不论是否配置密钥都加载：词库坏了（或少于下限）应用直接启动失败（T-13 转入）。"""
+    if seed_path is None:
+        return load_default_seed_lexicon()
+    return load_seed_lexicon(seed_path, min_entries=MIN_DEFAULT_ENTRIES)
 
 
 def create_app(
@@ -47,12 +57,35 @@ def create_app(
     *,
     term_extractor: TermExtractor | None = None,
     translator: Translator | None = None,
+    seed_path: Path | None = None,
 ) -> FastAPI:
-    """`translator` 不传时按配置选择（见 `_default_translator`）；抽取仍用 mock（T-14）。"""
+    """没传入的实现按配置选择：配置了密钥用经网关的真实实现，否则用 mock。"""
     settings = settings or Settings()
+    lexicon = _load_lexicon(seed_path)
     gateway: LlmGateway | None = None
+    if translator is None or term_extractor is None:
+        gateway = _gateway(settings)
     if translator is None:
-        translator, gateway = _default_translator(settings)
+        translator = (
+            MockTranslator()
+            if gateway is None
+            else LlmTranslator(
+                gateway,
+                model_id=settings.llm_default_model,
+                template=load_template(TRANSLATE_PROMPT_VERSION),
+            )
+        )
+    if term_extractor is None:
+        term_extractor = (
+            MockTermExtractor()
+            if gateway is None
+            else LlmTermExtractor(
+                gateway,
+                lexicon=lexicon,
+                model_id=settings.llm_default_model,
+                template=load_template(EXTRACT_PROMPT_VERSION),
+            )
+        )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -65,7 +98,8 @@ def create_app(
 
     app = FastAPI(title="渡语 Ferry 后端", version=settings.git_sha, lifespan=lifespan)
     app.state.settings = settings
-    app.state.term_extractor = term_extractor or MockTermExtractor()
+    app.state.seed_lexicon = lexicon
+    app.state.term_extractor = term_extractor
     app.state.translator = translator
     install_error_handlers(app)
     app.include_router(health.router, prefix=API_PREFIX)
