@@ -49,7 +49,7 @@ TOTAL = 30
 DEV_COUNT = 10
 FORMULA_QUOTA = 5
 BATCH = 3  # 一次请求的段落数：太多时回答容易超长被截断
-MAX_TOKENS = 8192
+MAX_TOKENS = 16384  # deepseek-flash 会先在推理上花掉输出额度
 MIN_CHARS, MAX_CHARS = 250, 1200
 _CODE = re.compile(r"[{};]\s*$|^\s*(public|private|int|void|return|for|while|if)\b", re.M)
 _FORMULA = re.compile(r"O\(|=|\^|(?<![A-Za-z'])(?![aAI](?![A-Za-z]))[A-Za-z](?![A-Za-z'])")
@@ -163,6 +163,30 @@ async def annotate(
     raise EvalError(f"段落 {list(texts)} 两次预标都失败：{problem}")
 
 
+async def annotate_all(
+    gateway: LlmGateway, model_id: str, course: str, texts: dict[str, str]
+) -> tuple[dict[str, list[str]], list[str]]:
+    """按 BATCH 段一批预标；一批失败就拆成单段重试，单段仍失败的留空并返回其 id。"""
+    terms: dict[str, list[str]] = {}
+    failed: list[str] = []
+    keys = list(texts)
+    for i in range(0, len(keys), BATCH):
+        batch = {k: texts[k] for k in keys[i : i + BATCH]}
+        try:
+            terms |= await annotate(gateway, model_id, course, batch)
+            continue
+        except EvalError as exc:
+            print(f"{exc}；改为逐段重试", file=sys.stderr)
+        for key, text in batch.items():
+            try:
+                terms |= await annotate(gateway, model_id, course, {key: text})
+            except EvalError as exc:
+                print(str(exc), file=sys.stderr)
+                terms[key] = []
+                failed.append(key)
+    return terms, failed
+
+
 GIT_PDFTOTEXT = Path("C:/Program Files/Git/mingw64/bin/pdftotext.exe")
 
 
@@ -216,14 +240,12 @@ async def _run(args: argparse.Namespace) -> list[dict[str, object]]:
         gateway = create_gateway(settings)
     except RuntimeError as exc:
         raise EvalError(str(exc)) from exc
-    terms: dict[str, list[str]] = {}
     try:
-        keys = list(texts)
-        for i in range(0, len(keys), BATCH):
-            batch = {k: texts[k] for k in keys[i : i + BATCH]}
-            terms |= await annotate(gateway, settings.llm_default_model, args.course, batch)
+        terms, failed = await annotate_all(gateway, settings.llm_default_model, args.course, texts)
     finally:
         await gateway.aclose()
+    if failed:
+        print(f"这些段落预标失败，terms 留空，请手工标注：{failed}", file=sys.stderr)
     return rows_for(chosen, args.course, terms)
 
 

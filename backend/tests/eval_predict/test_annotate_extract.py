@@ -127,3 +127,18 @@ def test_annotate_error_reports_reason_without_content() -> None:
         asyncio.run(annotate(gateway, "m", "数据结构", {"ext-0001": "A binary heap."}))
     assert "finish_reason=length" in str(info.value)
     assert "SECRETTEXT" not in str(info.value)
+
+
+def test_annotate_all_falls_back_to_single_paragraphs() -> None:
+    import asyncio
+
+    from evallib.annotate_extract import annotate_all
+
+    one = json.dumps({"terms": [{"id": "ext-0001", "surface": "binary heap"}]})
+    # 整批两次都空 → 第 1 段单独成功 → 第 2 段单独两次都空
+    gateway, provider = _fake_gateway("", "", one, "", "")
+    texts = {"ext-0001": "A binary heap.", "ext-0002": "A splay tree."}
+    terms, failed = asyncio.run(annotate_all(gateway, "m", "数据结构", texts))
+    assert terms == {"ext-0001": ["binary heap"], "ext-0002": []}
+    assert failed == ["ext-0002"]
+    assert provider.calls == 5
