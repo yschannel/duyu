@@ -1,1 +1,0 @@
-| 2026-12-01 | T-10 配套规则（#59） | 已实现 | ADR-0004：端侧 PDF 解析选 PdfBox-Android 2.0.27.0（Apache-2.0，本人 12/1 选定），排除传递依赖 BouncyCastle、加密 PDF 返回暂不支持；写明 parserVersion = 1 的范围和"解析输出任何变化都加 1"的规则、哈希输入用 UTF-8、暂不支持的四种判定；data-model.md 未改 |
