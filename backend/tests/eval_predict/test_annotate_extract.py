@@ -15,6 +15,7 @@ from evallib.annotate_extract import (  # noqa: E402
     _FORMULA,
     FORMULA_QUOTA,
     TOTAL,
+    expand_ligatures,
     find_pdftotext,
     paragraphs,
     parse_annotation,
@@ -142,3 +143,11 @@ def test_annotate_all_falls_back_to_single_paragraphs() -> None:
     assert terms == {"ext-0001": ["binary heap"], "ext-0002": []}
     assert failed == ["ext-0002"]
     assert provider.calls == 5
+
+
+def test_ligatures_are_expanded() -> None:
+    assert expand_ligatures("a pre\ufb01x trade-o\ufb00 su\ufb03x") == (
+        "a prefix trade-off suffix",
+        3,
+    )
+    assert paragraphs("the \ufb01rst line") == ["the first line"]

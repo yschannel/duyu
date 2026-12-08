@@ -9,7 +9,8 @@
         --benchmark eval/benchmark/extract-segments.jsonl
 
 1. 用 `pdftotext`（poppler 命令行工具，不是 Python 依赖；PATH 里没有时找 Git for Windows 自带的
-   那一份，或用 `--pdftotext` 指定）转成文本，按空行切段，把段内换行
+   那一份，或用 `--pdftotext` 指定）转成文本，排版连字（ﬁ、ﬀ 等）展开成普通字母，
+   按空行切段，把段内换行
    并成空格；跳过行尾有断词连字符、像代码、太短太长、非英文为主的段；
 2. 用固定种子抽 `FORMULA_QUOTA` 段含公式或变量的段落和其余普通段落，共 `TOTAL` 段，
    打乱后编号 `ext-0001`…，前 `DEV_COUNT` 段写开发集，其余写测试集（编号看不出所属集合）；
@@ -71,6 +72,18 @@ REPAIR_PROMPT = (
 )
 
 
+# pdftotext 原样输出排版连字（ﬁ 是 U+FB01 一个字符），后端的术语规则只认 ASCII 字母，
+# 词库也按普通拼写查；2026-12-08 本人决定：标注集里一律展开成普通字母
+LIGATURES = {"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl",
+             "\ufb05": "st", "\ufb06": "st"}  # fmt: skip
+_LIGATURE = re.compile("[" + "".join(LIGATURES) + "]")
+
+
+def expand_ligatures(text: str) -> tuple[str, int]:
+    """把连字展开成普通字母，返回展开后的文本和替换次数。"""
+    return _LIGATURE.subn(lambda m: LIGATURES[m.group()], text)
+
+
 def paragraphs(raw: str) -> list[str]:
     """pdftotext 的输出按空行（或换页）切段，段内换行并成一个空格；有断词连字符的段整段丢掉。"""
     result = []
@@ -78,7 +91,7 @@ def paragraphs(raw: str) -> list[str]:
         lines = [line.strip() for line in block.splitlines() if line.strip()]
         if not lines or any(re.search(r"[A-Za-z]-$", line) for line in lines[:-1]):
             continue
-        result.append(" ".join(lines))
+        result.append(expand_ligatures(" ".join(lines))[0])
     return result
 
 
