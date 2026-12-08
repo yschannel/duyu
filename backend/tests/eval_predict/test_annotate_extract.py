@@ -86,3 +86,44 @@ def test_explicit_pdftotext_must_exist(tmp_path: Path) -> None:
     tool = tmp_path / "pdftotext.exe"
     tool.write_bytes(b"")
     assert find_pdftotext(tool) == str(tool)
+
+
+def test_parse_annotation_tolerates_fences_and_surrounding_text() -> None:
+    texts = {"ext-0001": "A binary heap."}
+    raw = 'Here you go:\n```json\n{"terms": [{"id": "ext-0001", "surface": "binary heap"}]}\n```'
+    assert parse_annotation(raw, texts) == {"ext-0001": ["binary heap"]}
+
+
+def _fake_gateway(*texts: str):  # noqa: ANN202
+    from app.llm.types import Completion, Usage
+    from tests.llm.fakes import FakeProvider, make_gateway
+
+    script = [
+        Completion(text=t, finish_reason="length", model_id="m", usage=Usage(1, 1)) for t in texts
+    ]
+    provider = FakeProvider(script)
+    return make_gateway(provider, max_attempts=1), provider
+
+
+def test_annotate_retries_once_after_bad_answer() -> None:
+    import asyncio
+
+    from evallib.annotate_extract import annotate
+
+    good = json.dumps({"terms": [{"id": "ext-0001", "surface": "binary heap"}]})
+    gateway, provider = _fake_gateway('{"terms": [', good)
+    texts = {"ext-0001": "A binary heap."}
+    assert asyncio.run(annotate(gateway, "m", "数据结构", texts)) == {"ext-0001": ["binary heap"]}
+    assert provider.calls == 2
+
+
+def test_annotate_error_reports_reason_without_content() -> None:
+    import asyncio
+
+    from evallib.annotate_extract import annotate
+
+    gateway, _ = _fake_gateway('{"terms": [SECRETTEXT', '{"terms": [SECRETTEXT')
+    with pytest.raises(EvalError) as info:
+        asyncio.run(annotate(gateway, "m", "数据结构", {"ext-0001": "A binary heap."}))
+    assert "finish_reason=length" in str(info.value)
+    assert "SECRETTEXT" not in str(info.value)

@@ -48,6 +48,8 @@ SEED = 20261208
 TOTAL = 30
 DEV_COUNT = 10
 FORMULA_QUOTA = 5
+BATCH = 3  # 一次请求的段落数：太多时回答容易超长被截断
+MAX_TOKENS = 8192
 MIN_CHARS, MAX_CHARS = 250, 1200
 _CODE = re.compile(r"[{};]\s*$|^\s*(public|private|int|void|return|for|while|if)\b", re.M)
 _FORMULA = re.compile(r"O\(|=|\^|(?<![A-Za-z'])(?![aAI](?![A-Za-z]))[A-Za-z](?![A-Za-z'])")
@@ -63,6 +65,10 @@ Do not list formulas, variables, single letters, numbers, complexity bounds, cod
 people's names alone, or general English words.
 Copy each term exactly as written in the paragraph; list each distinct written form once.
 Reply with one JSON object only: {"terms": [{"id": "<paragraph id>", "surface": "<exact text>"}]}"""
+REPAIR_PROMPT = (
+    "Your previous reply was not the required JSON object. Reply again with the complete "
+    'JSON object only: {"terms": [{"id": "<paragraph id>", "surface": "<exact text>"}]}'
+)
 
 
 def paragraphs(raw: str) -> list[str]:
@@ -100,10 +106,14 @@ def pick(candidates: Sequence[str], *, seed: int = SEED) -> list[str]:
 
 def parse_annotation(raw: str, texts: dict[str, str]) -> dict[str, list[str]]:
     """模型回答 → 每段的术语写法；在原文里找不到（整词）的写法丢掉。格式错时抛 EvalError。"""
+    # 只取第一个 { 到最后一个 } 之间：容忍代码块围栏和前后的说明文字
+    start, end = raw.find("{"), raw.rfind("}")
     try:
-        obj = json.loads(raw.strip().removeprefix("```json").removesuffix("```"))
-    except ValueError as exc:
-        raise EvalError("预标回答不是 JSON") from exc
+        obj = json.loads(raw[start : end + 1]) if 0 <= start < end else None
+    except ValueError:
+        obj = None
+    if obj is None:
+        raise EvalError("预标回答不是 JSON")
     items = obj.get("terms") if isinstance(obj, dict) else None
     if not isinstance(items, list):
         raise EvalError("预标回答缺少 terms 列表")
@@ -123,17 +133,34 @@ def parse_annotation(raw: str, texts: dict[str, str]) -> dict[str, list[str]]:
     return found
 
 
-async def annotate(gateway: LlmGateway, model_id: str, course: str, texts: dict[str, str]):  # noqa: ANN201
+async def annotate(
+    gateway: LlmGateway, model_id: str, course: str, texts: dict[str, str]
+) -> dict[str, list[str]]:
+    """一批段落请模型预标；回答不合格式时重试一次（temperature 0 下靠修复提示换出不同回答）。
+
+    失败时的错误只带 finish_reason 和回答长度，不带回答内容（可能回显原文）。
+    """
     payload = {"course": course, "paragraphs": [{"id": k, "text": v} for k, v in texts.items()]}
-    request = LlmRequest(
-        model_id=model_id,
-        messages=(
-            Message(role="system", content=ANNOTATOR_PROMPT),
-            Message(role="user", content=json.dumps(payload, ensure_ascii=False)),
-        ),
-        params=SamplingParams(temperature=0.0, max_tokens=4096, json_output=True),
+    messages: tuple[Message, ...] = (
+        Message(role="system", content=ANNOTATOR_PROMPT),
+        Message(role="user", content=json.dumps(payload, ensure_ascii=False)),
     )
-    return parse_annotation((await gateway.complete(request)).text, texts)
+    params = SamplingParams(temperature=0.0, max_tokens=MAX_TOKENS, json_output=True)
+    problem = ""
+    for _ in range(2):
+        result = await gateway.complete(
+            LlmRequest(model_id=model_id, messages=messages, params=params)
+        )
+        try:
+            return parse_annotation(result.text, texts)
+        except EvalError as exc:
+            problem = f"{exc}（finish_reason={result.finish_reason}，回答 {len(result.text)} 字符）"
+            messages = (
+                *messages,
+                Message(role="assistant", content=result.text),
+                Message(role="user", content=REPAIR_PROMPT),
+            )
+    raise EvalError(f"段落 {list(texts)} 两次预标都失败：{problem}")
 
 
 GIT_PDFTOTEXT = Path("C:/Program Files/Git/mingw64/bin/pdftotext.exe")
@@ -192,8 +219,8 @@ async def _run(args: argparse.Namespace) -> list[dict[str, object]]:
     terms: dict[str, list[str]] = {}
     try:
         keys = list(texts)
-        for i in range(0, len(keys), 5):
-            batch = {k: texts[k] for k in keys[i : i + 5]}
+        for i in range(0, len(keys), BATCH):
+            batch = {k: texts[k] for k in keys[i : i + BATCH]}
             terms |= await annotate(gateway, settings.llm_default_model, args.course, batch)
     finally:
         await gateway.aclose()
