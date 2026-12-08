@@ -25,6 +25,11 @@ def _hits(text: str, tag: str = "ds") -> list[tuple[str, int, int, str]]:
         ("binary tree", [("binary tree", 0, 11, "binary tree")]),
         ("binary\n  tree", [("binary tree", 0, 13, "binary\n  tree")]),
         ("𝑥 is a key", [("key", 7, 10, "key")]),
+        # 复数：词库没收的复数写法也算同一条，切出的是完整的复数写法
+        ("two binary search trees", [("binary search tree", 4, 23, "binary search trees")]),
+        ("two BSTs", [("binary search tree", 4, 8, "BSTs")]),
+        ("complete binary trees", [("complete binary tree", 0, 21, "complete binary trees")]),
+        ("B+ trees", [("B+ tree", 0, 8, "B+ trees")]),
     ],
 )
 def test_finds_seed_terms(text: str, expected: list[tuple[str, int, int, str]]) -> None:
@@ -33,7 +38,7 @@ def test_finds_seed_terms(text: str, expected: list[tuple[str, int, int, str]]) 
 
 @pytest.mark.parametrize(
     "text",
-    ["heapsort", "keyboard", "a heap-ordered tree", "monkey", "BSTs", "binary trees2", ""],
+    ["heapsort", "keyboard", "a heap-ordered tree", "monkey", "BSTss", "binary trees2", ""],
 )
 def test_does_not_match_inside_words(text: str) -> None:
     assert _hits(text) == []
