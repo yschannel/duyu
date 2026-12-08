@@ -8,7 +8,8 @@
         --dev eval/dev/extract-segments.jsonl \\
         --benchmark eval/benchmark/extract-segments.jsonl
 
-1. 用 `pdftotext`（poppler 命令行工具，不是 Python 依赖）转成文本，按空行切段，把段内换行
+1. 用 `pdftotext`（poppler 命令行工具，不是 Python 依赖；PATH 里没有时找 Git for Windows 自带的
+   那一份，或用 `--pdftotext` 指定）转成文本，按空行切段，把段内换行
    并成空格；跳过行尾有断词连字符、像代码、太短太长、非英文为主的段；
 2. 用固定种子抽 `FORMULA_QUOTA` 段含公式或变量的段落和其余普通段落，共 `TOTAL` 段，
    打乱后编号 `ext-0001`…，前 `DEV_COUNT` 段写开发集，其余写测试集（编号看不出所属集合）；
@@ -24,6 +25,7 @@ import asyncio
 import json
 import random
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -134,10 +136,30 @@ async def annotate(gateway: LlmGateway, model_id: str, course: str, texts: dict[
     return parse_annotation((await gateway.complete(request)).text, texts)
 
 
-def pdf_text(pdf: Path) -> str:
+GIT_PDFTOTEXT = Path("C:/Program Files/Git/mingw64/bin/pdftotext.exe")
+
+
+def find_pdftotext(explicit: Path | None) -> str:
+    """显式给的路径优先；否则先找 PATH，再找 Git for Windows 自带的。
+
+    PowerShell 的 PATH 里没有 Git 的 mingw64/bin，只有 Git Bash 里有。
+    """
+    if explicit is not None:
+        if not explicit.is_file():
+            raise EvalError(f"--pdftotext 指定的 {explicit} 不存在")
+        return str(explicit)
+    found = shutil.which("pdftotext") or (str(GIT_PDFTOTEXT) if GIT_PDFTOTEXT.is_file() else None)
+    if found is None:
+        raise EvalError(
+            "找不到 pdftotext：请安装 poppler，或用 --pdftotext 指定 pdftotext.exe 的路径"
+        )
+    return found
+
+
+def pdf_text(pdf: Path, pdftotext: str = "pdftotext") -> str:
     try:
         done = subprocess.run(
-            ["pdftotext", "-enc", "UTF-8", str(pdf), "-"],
+            [pdftotext, "-enc", "UTF-8", str(pdf), "-"],
             capture_output=True,
             check=True,
         )
@@ -160,7 +182,8 @@ async def _run(args: argparse.Namespace) -> list[dict[str, object]]:
     settings = Settings()
     if not settings.llm_default_model:
         raise EvalError("需要环境变量 LLM_DEFAULT_MODEL")
-    chosen = pick([t for t in paragraphs(pdf_text(args.pdf)) if usable(t)])
+    raw = pdf_text(args.pdf, find_pdftotext(args.pdftotext))
+    chosen = pick([t for t in paragraphs(raw) if usable(t)])
     texts = {f"ext-{i:04d}": text for i, text in enumerate(chosen, 1)}
     try:
         gateway = create_gateway(settings)
@@ -185,6 +208,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="抽段并用 DeepSeek 预标术语，供本人核对")
     parser.add_argument("--pdf", type=Path, required=True)
     parser.add_argument("--course", required=True)
+    parser.add_argument(
+        "--pdftotext", type=Path, help="pdftotext.exe 的路径；默认先找 PATH 再找 Git 自带的"
+    )
     parser.add_argument("--dev", type=Path, required=True)
     parser.add_argument("--benchmark", type=Path, required=True)
     args = parser.parse_args(argv)

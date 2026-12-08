@@ -15,6 +15,7 @@ from evallib.annotate_extract import (  # noqa: E402
     _FORMULA,
     FORMULA_QUOTA,
     TOTAL,
+    find_pdftotext,
     paragraphs,
     parse_annotation,
     pick,
@@ -77,3 +78,11 @@ def test_parse_annotation_keeps_only_surfaces_found_in_text() -> None:
 def test_parse_annotation_rejects_non_json() -> None:
     with pytest.raises(EvalError):
         parse_annotation("oops", {"ext-0001": "x"})
+
+
+def test_explicit_pdftotext_must_exist(tmp_path: Path) -> None:
+    with pytest.raises(EvalError, match="不存在"):
+        find_pdftotext(tmp_path / "missing.exe")
+    tool = tmp_path / "pdftotext.exe"
+    tool.write_bytes(b"")
+    assert find_pdftotext(tool) == str(tool)
