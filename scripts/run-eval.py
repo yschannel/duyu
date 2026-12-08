@@ -2,7 +2,8 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""对术语翻译基准集跑一个模型，输出 Markdown 报告，并与基线逐条比较。
+"""对术语翻译基准集跑一个模型，输出 Markdown 报告，并与基线逐条比较；
+`--suite extract` 对段落标注集算术语抽取的 F1（T-14，不支持基线）。
 
 用法：
     uv run scripts/run-eval.py --suite terms --model fake \\
@@ -11,7 +12,7 @@
         --baseline eval/tests/fixtures/baseline.sample.json \\
         --report eval/reports/terms.md
 
-退出码：0 = 正确率 ≥ 85%；1 = 正确率 < 85%；2 = 用法或数据错误。
+退出码：0 = 正确率 ≥ 85%（extract：精确匹配 F1 ≥ 0.75）；1 = 未达到；2 = 用法或数据错误。
 新增失败项（基线通过、本次失败）只列在报告里，不影响退出码。
 实现在 scripts/evallib/，格式说明见 eval/README.md。
 """
@@ -25,6 +26,7 @@ import sys
 from pathlib import Path
 
 from evallib.baseline import Baseline, baseline_text, load_baseline
+from evallib.extract import load_predictions, load_segments, render_extract_report, score
 from evallib.output import atomic_write, check_output_paths, encode
 from evallib.report import Result, baseline_record, evaluate, render_report
 from evallib.terms import EvalError, FakeModel, TermModel, load_terms
@@ -33,7 +35,10 @@ EXIT_OK = 0
 EXIT_BELOW_BAR = 1
 EXIT_USAGE = 2  # 用法、数据或写入错误；argparse 遇到未知参数时也返回 2
 
-DEFAULT_BENCHMARKS = {"terms": Path("eval/benchmark/terms.jsonl")}
+DEFAULT_BENCHMARKS = {
+    "terms": Path("eval/benchmark/terms.jsonl"),
+    "extract": Path("eval/benchmark/extract-segments.jsonl"),
+}
 
 
 def build_model(name: str, args: argparse.Namespace) -> TermModel:
@@ -82,6 +87,30 @@ def run(args: argparse.Namespace) -> Result:
     model = build_model(args.model, args)
     baseline: Baseline | None = load_baseline(args.baseline, args.suite) if args.baseline else None
     return evaluate(args.suite, benchmark, items, model, baseline)
+
+
+def run_extract(args: argparse.Namespace) -> bool:
+    """术语抽取：只支持 fake 模型（预测由 evallib/predict_extract.py 生成），不支持基线。"""
+    if args.baseline or args.write_baseline:
+        raise EvalError("--suite extract 不支持 --baseline / --write-baseline")
+    if args.model != "fake" or args.predictions is None:
+        raise EvalError("--suite extract 只支持 --model fake，并且要给出 --predictions")
+    benchmark = args.benchmark or DEFAULT_BENCHMARKS["extract"]
+    check_output_paths(
+        inputs={"--benchmark": benchmark, "--predictions": args.predictions},
+        outputs={"--report": args.report},
+    )
+    items = load_segments(benchmark)
+    result = score(items, load_predictions(args.predictions, items), benchmark)
+    report = encode(render_extract_report(result), "报告")
+    if args.report:
+        atomic_write(args.report, report)
+        print(f"extract: F1 {result.f1:.4f} → {args.report}", flush=True)
+    else:
+        sys.stdout.flush()
+        sys.stdout.buffer.write(report)
+        sys.stdout.buffer.flush()
+    return result.passed
 
 
 def emit(result: Result, args: argparse.Namespace) -> None:
@@ -137,6 +166,12 @@ def main(argv: list[str] | None = None) -> int:
             # 错误信息里可能带有坏 id（如孤立代理项），用转义输出，不能让打印本身崩溃。
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     args = parse_args(argv)
+    if args.suite == "extract":
+        try:
+            return EXIT_OK if run_extract(args) else EXIT_BELOW_BAR
+        except EvalError as exc:
+            print(f"错误：{exc}", file=sys.stderr)
+            return EXIT_USAGE
     try:
         result = run(args)
         emit(result, args)

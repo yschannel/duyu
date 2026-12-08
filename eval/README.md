@@ -7,7 +7,7 @@
 | 路径 | 内容 |
 |---|---|
 | `benchmark/` | **测试集**：只用来测，不能用来调提示词（见下方"纪律"） |
-| `dev/` | **开发集**：调提示词只用这里的数据（`dev/terms.jsonl`，格式与 benchmark 相同） |
+| `dev/` | **开发集**：调提示词只用这里的数据（`dev/terms.jsonl`、`dev/extract-segments.jsonl`，格式与 benchmark 相同） |
 | `baselines/` | 基线成绩，`latest.json` 是当前要对比的基线（尚未建立） |
 | `reports/` | 评测报告输出目录，已被 git 忽略 |
 | `tests/` | `scripts/run-eval.py` 的测试和样例数据（样例不是基准集） |
@@ -69,6 +69,27 @@ JSONL：每行一个 JSON 对象，代表一条"带上下文的术语"。UTF-8 �
 - 有 2 条（`Stack`、`Treap`）的 `accepted` 含英文原词，模型原样输出英文也算对，即 benchmark 的 2/50（4 个百分点）不考翻译。
 
 标注用的中间文件（候选池、两份模型答案、仲裁清单）不入库，查证结果和每条取舍的依据记在 T-08 的 PR 里。
+
+## `extract-segments.jsonl` 格式（术语抽取子集，T-14）
+
+`benchmark/extract-segments.jsonl`（20 段，验收用）和 `dev/extract-segments.jsonl`（10 段，调 `extract.v1` 只用这里）格式相同。JSONL，每行一段：
+
+```json
+{"id": "ext-0001", "course": "数据结构", "role": "BODY", "text": "A binary heap is a complete binary tree ...", "terms": ["binary heap", "complete binary tree", {"surface": "key", "skip": [1]}]}
+```
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `id` | 是 | 全文件唯一，`ext-0001`…，打乱编号，看不出所属集合 |
+| `text` | 是 | 教材原文一段，原样，不改空白和字符 |
+| `terms` | 是 | 金标准：术语在原文里的写法。字符串表示**每一处**整词出现（不分大小写）都算；`{"surface", "skip": [k]}` 排除第 k 次出现（从 0 数），用于同一个词在某处不是术语的情况 |
+| `course` / `role` | 否 | 课程名（默认空）、段落角色（默认 `BODY`） |
+
+偏移不用手写：评测按"整词、不分大小写、空白宽松、长的优先、互不重叠"把写法展开成出现位置（码点下标），规则与线上 `backend/app/terms/matcher.py` 一致；写法在原文里一处都找不到时报错。主指标是出现位置完全一致的 micro F1，门槛 0.75；"有重叠就算"的宽松 F1 只作参考。
+
+**怎么算术语**（核对时照这一条改 `terms`）：学科里有专门含义、学生需要查的名词短语——概念、数据结构、算法、操作、性质、度量，包括按术语义使用的基础词（`node`、`array`、`vertex`）；取最长的完整术语（标了 `complete binary tree` 就不用再标里面的 `binary tree`）。**不算**：公式、变量、单个字母、数字、复杂度式子（`n`、`T(n)`、`O(n log n)`）、代码标识符、单独的人名、普通英文词。
+
+**来源**（方案 A，2026-12-08 本人决定）：`scripts/evallib/annotate_extract.py` 用 `pdftotext` 从教材切段，固定种子抽 30 段（含公式或变量的至少 5 段），经网关用 DeepSeek 预标写法，再由本人逐段核对修改；agent 不读测试集。调优只用开发集。
 
 ## 基线格式：`baselines/*.json`
 
