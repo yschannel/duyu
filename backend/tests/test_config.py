@@ -75,7 +75,7 @@ def test_llm_defaults() -> None:
     settings = Settings()
 
     assert settings.deepseek_base_url == "https://api.deepseek.com"
-    assert settings.llm_timeout_seconds == 60.0
+    assert settings.llm_timeout_seconds == 300.0
     assert settings.llm_max_retries == 2
     assert settings.llm_cache_max_entries == 2048
 

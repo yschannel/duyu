@@ -78,6 +78,12 @@ def _is_term(value: str) -> bool:
     return sum(len(word) == 1 and word.isalpha() for word in words) <= 1
 
 
+def is_term(value: str) -> bool:
+    """词库入库用的护栏，也用来过滤模型抽出的术语（公式和变量名不收）。空白先合并。"""
+    collapsed = _collapse_whitespace(value)
+    return bool(collapsed) and _is_term(collapsed)
+
+
 def _check_term(value: str) -> str:
     if not value.strip():
         raise ValueError("不能为空")

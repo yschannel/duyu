@@ -14,8 +14,10 @@ COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY app ./app
-# 提示词模板（app/translate/prompt.py 按 /srv/prompts 读取）；配置密钥时启动就会加载 translate.v1
+# 提示词模板（app/translate/prompt.py 按 /srv/prompts 读取）；配置密钥时启动就会加载 translate.v1、extract.v1
 COPY prompts ./prompts
+# 学科种子词库（app/terms/seed.py 按 /srv/data 读取）；不论是否配置密钥，启动时都加载，缺了或坏了就起不来
+COPY data ./data
 
 RUN useradd --system --uid 10001 duyu
 USER duyu
