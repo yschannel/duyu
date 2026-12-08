@@ -148,10 +148,11 @@ class LlmTermExtractor:
             resolved.dropped,
             sum(a.stray for a in answers),
         )
-        served = sorted({a.model_id for a in answers})
-        if len(served) > 1:
-            # 接口只有一个 model_id，取第一批的；不一致时留日志备查（见 PR #74 第 1 轮 P2-02）
-            logger.warning("extract served_models=%s", served)
+        served = len({a.model_id for a in answers})
+        if served > 1:
+            # 接口只有一个 model_id，取第一批的；不一致时留日志备查。只记种数：上游给的
+            # 型号字符串可能回显原文，与网关一样不进日志（PR #74 第 2 轮 P1-02）
+            logger.warning("extract served_model_count=%d", served)
         return Extraction(
             terms=resolved.terms,
             model_id=answers[0].model_id if answers else self._model_id,

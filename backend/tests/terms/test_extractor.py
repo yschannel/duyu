@@ -251,12 +251,20 @@ def test_repaired_answer_is_also_limited_to_its_chunk() -> None:
     assert result.terms == ()
 
 
-def test_different_served_models_are_logged(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level(logging.WARNING)
-    segments = [segment(f"heap {i}", f"s{i}") for i in range(CHUNK_SIZE + 1)]
-    other = completion(EMPTY)
-    other = Completion(other.text, other.finish_reason, "deepseek-flash-0702", other.usage)
-    provider = RecordingProvider([completion(EMPTY), other])
+def test_different_served_models_are_counted_without_upstream_strings(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # 上游回显的 model 恰好等于某段原文全文：日志只记模型种数，不记上游给的任何字符串
+    caplog.set_level(logging.DEBUG)
+    marker = "PrivateText42"
+    segments = [segment(f"heap {i}", f"s{i}") for i in range(CHUNK_SIZE)]
+    segments.append(segment(marker, f"s{CHUNK_SIZE}"))
+    echoed = completion(EMPTY)
+    echoed = Completion(echoed.text, echoed.finish_reason, marker, echoed.usage)
+    provider = RecordingProvider([completion(EMPTY), echoed])
     result = asyncio.run(_extractor(provider).extract(COURSE, segments))
     assert result.model_id == UPSTREAM_MODEL
-    assert "served_models=['deepseek-flash-0601', 'deepseek-flash-0702']" in caplog.text
+    assert "extract served_model_count=2" in caplog.text
+    assert marker not in "\n".join(
+        f"{r.getMessage()} {r.args!r} {r.__dict__!r}" for r in caplog.records
+    )
