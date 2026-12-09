@@ -3,6 +3,7 @@ package app.ferry.core.network
 import app.ferry.core.network.ToStringRedactionTest.Companion.sameLengthOther
 import app.ferry.core.network.model.ApiErrorBody
 import app.ferry.core.network.model.ApiErrorDetail
+import app.ferry.core.network.model.ContractCodes
 import app.ferry.core.network.model.SegmentErrorDto
 import app.ferry.core.network.model.SenseDto
 import app.ferry.core.network.model.SuspectFlagDto
@@ -89,6 +90,21 @@ class DiagnosticRedactionTest {
             SegmentErrorDto("s1", "CONTENT_BLOCKED").toString() to "CONTENT_BLOCKED"
         )
         for ((rendered, expected) in cases) assertTrue(rendered, rendered.contains(expected))
+    }
+
+    @Test
+    fun `流里读到契约外的段落错误码时，事件的 toString 不含该码`() {
+        val line = """{"type":"segment_error","segment_id":"s1","code":"PRIVATE_SENTINEL"}"""
+        val event = NdjsonStreamReader.decodeLine(line, lineNumber = 1)
+
+        assertEquals(TranslateEvent.SegmentError("s1", "PRIVATE_SENTINEL"), event)
+        assertFalse(event.toString(), event.toString().contains("PRIVATE_SENTINEL"))
+        assertTrue(TranslateEvent.SegmentError("s1", "CONTENT_BLOCKED").toString().contains("CONTENT_BLOCKED"))
+    }
+
+    @Test
+    fun `错误映射表和脱敏码表是同一组错误码`() {
+        assertEquals(ContractCodes.ERROR_CODES, ErrorMapping.contract.keys)
     }
 
     @Test

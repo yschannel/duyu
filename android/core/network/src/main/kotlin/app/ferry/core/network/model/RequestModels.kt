@@ -44,7 +44,8 @@ data class BindingDto(
 ) {
     // source 是原文片段，术语覆盖整段（如短标题）时就是整段原文
     override fun toString(): String = "BindingDto(termId=$termId, source=${redacted(source)}, start=$start, " +
-        "end=$end, translation=${redacted(translation)}, authority=$authority, confidence=$confidence)"
+        "end=$end, translation=${redacted(translation)}, " +
+        "authority=${contractCode(authority, ContractCodes.AUTHORITIES)}, confidence=$confidence)"
 }
 
 @Serializable

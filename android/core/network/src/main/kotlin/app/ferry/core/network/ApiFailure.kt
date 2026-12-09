@@ -60,7 +60,8 @@ internal object ErrorMapping {
     private const val HTTP_TOO_MANY_REQUESTS = 429
     private const val HTTP_SERVICE_UNAVAILABLE = 503
 
-    private val contract = mapOf(
+    /** 错误码 → HTTP 状态；码的集合须与 [ContractCodes.ERROR_CODES] 一致（DiagnosticRedactionTest 核对）。 */
+    internal val contract = mapOf(
         "BAD_REQUEST" to HTTP_BAD_REQUEST,
         "UNAUTHORIZED" to HTTP_UNAUTHORIZED,
         "CONTENT_BLOCKED" to HTTP_UNPROCESSABLE,
