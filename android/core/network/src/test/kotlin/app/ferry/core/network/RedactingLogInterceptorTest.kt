@@ -49,7 +49,7 @@ class RedactingLogInterceptorTest {
 
     @Test
     fun `日志不含令牌、原文和响应正文，换等长的令牌和原文后逐字相同`() = runTest {
-        val token = "tok-ABCDEFGH-12345678"
+        val token = "fake-token-for-log-test"
         val logs = logsFor(token, swapContent = false)
         val swapped = logsFor(sameLengthOther(token), swapContent = true)
 
