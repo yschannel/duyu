@@ -45,7 +45,9 @@ data class SenseDto(
     val gloss: String,
     val authority: String
 ) {
-    override fun toString(): String = "SenseDto(subjectTag=$subjectTag, translation=${redacted(translation)}, " +
+    // subject_tag 是词库或模型给的自由字符串（T-14），按诊断规则只给长度
+    override fun toString(): String = "SenseDto(subjectTag=${redacted(subjectTag)}, " +
+        "translation=${redacted(translation)}, " +
         "gloss=${redacted(gloss)}, authority=$authority)"
 }
 

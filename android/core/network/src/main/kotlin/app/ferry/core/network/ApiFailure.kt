@@ -1,6 +1,7 @@
 package app.ferry.core.network
 
 import app.ferry.core.network.model.ApiErrorBody
+import app.ferry.core.network.model.redacted
 
 /**
  * 请求级失败，按 backend-api.md 第 0 节的错误码表分类；上层按类型决定怎么处理：
@@ -15,7 +16,10 @@ import app.ferry.core.network.model.ApiErrorBody
  * | [Unexpected] | 契约外的状态码或响应体，按不可重试处理 |
  */
 sealed interface ApiFailure {
-    data class BadRequest(val message: String) : ApiFailure
+    /** [message] 是服务端的说明，可能回显请求内容，toString 只给长度（诊断规则见 Redaction.kt）。 */
+    data class BadRequest(val message: String) : ApiFailure {
+        override fun toString(): String = "BadRequest(message=${redacted(message)})"
+    }
 
     data object Unauthorized : ApiFailure
 
