@@ -1,11 +1,16 @@
 package app.ferry.core.network
 
 import app.ferry.core.network.ToStringRedactionTest.Companion.sameLengthOther
+import app.ferry.core.network.model.ApiErrorBody
+import app.ferry.core.network.model.ApiErrorDetail
+import app.ferry.core.network.model.SegmentErrorDto
 import app.ferry.core.network.model.SenseDto
+import app.ferry.core.network.model.SuspectFlagDto
 import app.ferry.core.network.stream.NdjsonStreamReader
 import app.ferry.core.network.stream.TranslateEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -40,6 +45,50 @@ class DiagnosticRedactionTest {
 
         assertEquals(TranslateEvent.Unknown("binary heap is a complete binary tree", 7), event)
         assertFalse(event.toString(), event.toString().contains("binary"))
+    }
+
+    @Test
+    fun `契约外的错误码只给长度`() = assertLengthOnly { ApiFailure.Unexpected(400, it).toString() }
+
+    @Test
+    fun `错误体的 code 和 message 都只给长度（code 不在契约里时）`() {
+        assertLengthOnly { ApiErrorDetail(it, "invalid").toString() }
+        assertLengthOnly { ApiErrorDetail("BAD_REQUEST", it).toString() }
+        assertLengthOnly { ApiErrorBody(ApiErrorDetail(it, it)).toString() }
+    }
+
+    @Test
+    fun `契约外的 authority 只给长度`() = assertLengthOnly { SenseDto("ds", "二叉堆", "g", it).toString() }
+
+    @Test
+    fun `契约外的疑点 kind 只给长度`() = assertLengthOnly { SuspectFlagDto(it, 0, 1, null, null, "d", emptyList()).toString() }
+
+    @Test
+    fun `契约外的段落错误码只给长度`() = assertLengthOnly { SegmentErrorDto("s1", it).toString() }
+
+    @Test
+    fun `录制失败时的错误信息不含服务端给的未知错误码`() {
+        val failure = ErrorMapping.fromResponse(
+            400,
+            """{"error":{"code":"PRIVATE_SENTINEL","message":"invalid"}}""",
+            null
+        )
+
+        assertEquals(ApiFailure.Unexpected(400, "PRIVATE_SENTINEL"), failure)
+        assertFalse(failure.toString(), ApiResult.Failure(failure).toString().contains("PRIVATE_SENTINEL"))
+    }
+
+    @Test
+    fun `契约里的码照常原样打印，便于诊断`() {
+        val cases = listOf(
+            ApiFailure.Unexpected(500, "UPSTREAM_UNAVAILABLE").toString() to "UPSTREAM_UNAVAILABLE",
+            ApiFailure.Unexpected(502, null).toString() to "code=null",
+            ApiErrorDetail("RATE_LIMITED", "m").toString() to "RATE_LIMITED",
+            SenseDto("ds", "t", "g", "STANDARD").toString() to "STANDARD",
+            SuspectFlagDto("NEGATION", 0, 1, null, null, "d", emptyList()).toString() to "NEGATION",
+            SegmentErrorDto("s1", "CONTENT_BLOCKED").toString() to "CONTENT_BLOCKED"
+        )
+        for ((rendered, expected) in cases) assertTrue(rendered, rendered.contains(expected))
     }
 
     @Test

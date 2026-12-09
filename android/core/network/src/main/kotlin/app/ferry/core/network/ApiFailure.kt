@@ -1,6 +1,8 @@
 package app.ferry.core.network
 
 import app.ferry.core.network.model.ApiErrorBody
+import app.ferry.core.network.model.ContractCodes
+import app.ferry.core.network.model.contractCode
 import app.ferry.core.network.model.redacted
 
 /**
@@ -33,7 +35,11 @@ sealed interface ApiFailure {
     /** 连不上、超时或读写中断；[reason] 只放异常类名，不带地址、令牌或正文。 */
     data class Network(val reason: String) : ApiFailure
 
-    data class Unexpected(val httpStatus: Int, val code: String?) : ApiFailure
+    /** [code] 来自服务端，可能不在契约里：toString 只原样打印契约码，其余只给长度。 */
+    data class Unexpected(val httpStatus: Int, val code: String?) : ApiFailure {
+        override fun toString(): String =
+            "Unexpected(httpStatus=$httpStatus, code=${contractCode(code, ContractCodes.ERROR_CODES)})"
+    }
 }
 
 /** 是否应交给离线降级处理（backend-api.md 第 5 节：网络断开或收到 `UPSTREAM_UNAVAILABLE`）。 */

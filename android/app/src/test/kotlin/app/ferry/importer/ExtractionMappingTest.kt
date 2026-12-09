@@ -10,6 +10,7 @@ import app.ferry.core.model.Subject
 import app.ferry.core.model.SuspectKind
 import app.ferry.core.model.TermExtractionBatch
 import app.ferry.core.model.TermOccurrence
+import app.ferry.core.network.model.ContractCodes
 import app.ferry.core.network.model.CourseContextDto
 import app.ferry.core.network.model.ExtractResponse
 import app.ferry.core.network.model.ExtractSegmentDto
@@ -130,5 +131,12 @@ class ExtractionMappingTest {
     fun emptyResponseStillMarksTheBatch() {
         val batch = ExtractResponse(emptyList(), "m", "extract.v1").toBatch("c1", listOf("s1", "s2"))
         assertEquals(TermExtractionBatch("c1", listOf("s1", "s2"), emptyList()), batch)
+    }
+
+    /** core/network 不依赖 core/model，toString 用的契约码表在这里与枚举对齐（T-15a 审查）。 */
+    @Test
+    fun contractCodesMatchModelEnums() {
+        assertEquals(Authority.entries.map { it.name }.toSet(), ContractCodes.AUTHORITIES)
+        assertEquals(SuspectKind.entries.map { it.name }.toSet(), ContractCodes.SUSPECT_KINDS)
     }
 }
