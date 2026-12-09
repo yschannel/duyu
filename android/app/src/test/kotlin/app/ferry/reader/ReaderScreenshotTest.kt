@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import app.ferry.core.designsystem.AiLabel
+import app.ferry.importer.AnalysisFailure
 import app.ferry.ui.theme.FerryTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
@@ -47,6 +48,39 @@ class ReaderScreenshotTest {
     @Test
     @Config(qualifiers = PHONE_DARK)
     fun bilingualPhoneDark() = capture("reader_bilingual_phone_dark", dark = true, mode = ReaderMode.BILINGUAL)
+
+    private fun captureAnalysis(name: String, dark: Boolean, status: AnalysisStatus) =
+        captureRoboImage("src/test/screenshots/$name.png") {
+            FerryTheme(darkTheme = dark) {
+                ReaderScreen(state = state(ReaderMode.BILINGUAL).copy(analysis = status), onIntent = {})
+            }
+        }
+
+    @Test
+    @Config(qualifiers = PHONE_LIGHT)
+    fun analysisRunningPhoneLight() =
+        captureAnalysis("reader_analysis_running_phone_light", dark = false, AnalysisStatus.Running(1, 3))
+
+    @Test
+    @Config(qualifiers = PHONE_DARK)
+    fun analysisRunningPhoneDark() =
+        captureAnalysis("reader_analysis_running_phone_dark", dark = true, AnalysisStatus.Running(1, 3))
+
+    @Test
+    @Config(qualifiers = PHONE_LIGHT)
+    fun analysisFailedPhoneLight() = captureAnalysis(
+        "reader_analysis_failed_phone_light",
+        dark = false,
+        AnalysisStatus.Failed(AnalysisFailure.OFFLINE)
+    )
+
+    @Test
+    @Config(qualifiers = PHONE_DARK)
+    fun analysisFailedPhoneDark() = captureAnalysis(
+        "reader_analysis_failed_phone_dark",
+        dark = true,
+        AnalysisStatus.Failed(AnalysisFailure.OFFLINE)
+    )
 
     @Test
     @Config(qualifiers = PHONE_LIGHT)

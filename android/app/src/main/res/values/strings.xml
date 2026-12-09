@@ -8,4 +8,22 @@
     <string name="reader_loading">正在打开文档…</string>
     <string name="reader_empty">这份文档没有可阅读的段落。</string>
     <string name="reader_analyzing_terms">正在分析术语</string>
+    <string name="reader_analysis_running">正在分析术语（%1$d / %2$d 批）</string>
+    <string name="reader_analysis_failed_offline">术语分析暂停：暂时连不上翻译服务。原文可以照常阅读。</string>
+    <string name="reader_analysis_failed_unauthorized">术语分析暂停：没有配置内测令牌，或令牌无效。原文可以照常阅读。</string>
+    <string name="reader_analysis_failed_busy">术语分析暂停：服务繁忙，请稍后重试。原文可以照常阅读。</string>
+    <string name="reader_analysis_failed_rejected">术语分析暂停：服务返回了无法使用的结果。原文可以照常阅读。</string>
+    <string name="reader_analysis_retry">重试</string>
+    <string name="default_course_name">数据结构</string>
+    <string name="import_pick_pdf">导入 PDF</string>
+    <string name="import_in_progress">正在导入…</string>
+    <string name="import_failed_title">无法导入这个文件</string>
+    <string name="import_failed_scanned">这是扫描件（没有文字层），暂不支持。</string>
+    <string name="import_failed_too_many_pages">页数超过 50 页，请先拆成单章再导入。</string>
+    <string name="import_failed_encrypted">文件已加密，暂不支持。</string>
+    <string name="import_failed_unreadable">文件已损坏，或者不是 PDF。</string>
+    <string name="import_failed_too_large">文件太大，请先拆成单章再导入。</string>
+    <string name="import_failed_read">读不出文件内容，请重新选择。</string>
+    <string name="import_pick_again">重新选择</string>
+    <string name="import_back">返回</string>
 </resources>

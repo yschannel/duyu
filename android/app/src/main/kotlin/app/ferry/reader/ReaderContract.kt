@@ -1,6 +1,7 @@
 package app.ferry.reader
 
 import app.ferry.core.model.SegmentRole
+import app.ferry.importer.AnalysisFailure
 
 /** 阅读模式。渐隐模式由 T-18 加入。 */
 enum class ReaderMode { ORIGINAL, BILINGUAL }
@@ -35,14 +36,27 @@ data class ReaderState(
     val mode: ReaderMode = ReaderMode.ORIGINAL,
     /** 视口顶部的段落；切换模式时以它为锚点。 */
     val anchorSegmentId: String? = null,
-    val scrollRequest: ScrollRequest? = null
+    val scrollRequest: ScrollRequest? = null,
+    /** 打开文档时续跑的术语抽取；null 表示没有在跑、也没有失败（全部已抽取或已跑完）。 */
+    val analysis: AnalysisStatus? = null
 )
+
+/** 术语抽取的进度或失败原因（data-model.md 第 6 节第 4 步：打开文档时续跑）。 */
+sealed interface AnalysisStatus {
+    /** 已提交 [done] 批，共 [total] 批。 */
+    data class Running(val done: Int, val total: Int) : AnalysisStatus
+
+    data class Failed(val reason: AnalysisFailure) : AnalysisStatus
+}
 
 sealed interface ReaderIntent {
     data class SetMode(val mode: ReaderMode) : ReaderIntent
 
     /** 界面上报视口顶部的段落（滚动停下或首个可见项变化时）。 */
     data class ViewportChanged(val topSegmentId: String) : ReaderIntent
+
+    /** 术语抽取失败后重试；正在跑时忽略。 */
+    data object RetryAnalysis : ReaderIntent
 }
 
 /** 测试与 UI 自动化用的节点标签。 */
@@ -50,4 +64,5 @@ object ReaderTags {
     const val LIST = "reader_list"
     const val MODE_ORIGINAL = "reader_mode_original"
     const val MODE_BILINGUAL = "reader_mode_bilingual"
+    const val ANALYSIS_RETRY = "reader_analysis_retry"
 }

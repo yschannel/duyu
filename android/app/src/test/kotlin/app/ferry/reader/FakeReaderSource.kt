@@ -2,7 +2,7 @@ package app.ferry.reader
 
 import app.ferry.core.model.SegmentRole
 
-class FakeReaderSource(private val paragraphs: List<ReaderParagraph>, private val title: String = "Chapter 6") :
+class FakeReaderSource(var paragraphs: List<ReaderParagraph>, private val title: String = "Chapter 6") :
     ReaderSource {
     override suspend fun title(docId: String): String = title
 
