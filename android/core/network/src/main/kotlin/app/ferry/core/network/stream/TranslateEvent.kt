@@ -1,8 +1,11 @@
 package app.ferry.core.network.stream
 
 import app.ferry.core.network.ApiFailure
+import app.ferry.core.network.model.ContractCodes
 import app.ferry.core.network.model.SegmentResultDto
 import app.ferry.core.network.model.UsageDto
+import app.ferry.core.network.model.contractCode
+import app.ferry.core.network.model.redacted
 
 /**
  * `/v1/translate` 流里的一个结果，按到达顺序给出。
@@ -15,11 +18,16 @@ sealed interface TranslateEvent {
     /** 一段译文。 */
     data class Segment(val result: SegmentResultDto) : TranslateEvent
 
-    /** 某段失败（如 `CONTENT_BLOCKED`），其余段落继续。`code` 原样保留，未知的码也不丢。 */
-    data class SegmentError(val segmentId: String, val code: String) : TranslateEvent
+    /** 某段失败（如 `CONTENT_BLOCKED`），其余段落继续。`code` 原样保留，未知的码也不丢；toString 只原样打印契约码。 */
+    data class SegmentError(val segmentId: String, val code: String) : TranslateEvent {
+        override fun toString(): String =
+            "SegmentError(segmentId=$segmentId, code=${contractCode(code, ContractCodes.ERROR_CODES)})"
+    }
 
-    /** 契约里没有的行类型：不中断、不丢弃，交给上层决定。 */
-    data class Unknown(val type: String, val lineNumber: Int) : TranslateEvent
+    /** 契约里没有的行类型：不中断、不丢弃，交给上层决定。[type] 是服务端给的自由字符串，toString 只给长度。 */
+    data class Unknown(val type: String, val lineNumber: Int) : TranslateEvent {
+        override fun toString(): String = "Unknown(type=${redacted(type)}, lineNumber=$lineNumber)"
+    }
 
     /** 无法解析的行；能从中认出 `segment_id` 时带上，方便上层把那一段标为失败。 */
     data class Malformed(val lineNumber: Int, val segmentId: String?) : TranslateEvent

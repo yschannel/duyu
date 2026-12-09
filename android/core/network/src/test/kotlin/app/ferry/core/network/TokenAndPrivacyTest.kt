@@ -81,6 +81,22 @@ class TokenAndPrivacyTest {
         assertEquals(0, api.requestCount)
     }
 
+    /**
+     * 固定令牌的字符格式（T-15 转入用例）：客户端接受、并原样发出全部可见 ASCII（`!`..`~`）；
+     * 服务端 `DUYU_BETA_TOKENS` 用逗号分隔，所以分发的令牌里不放逗号——客户端不额外拦，只把格式写死在这里。
+     */
+    @Test
+    fun `令牌格式是可见 ASCII，全部 94 个字符都原样发出`() = runTest {
+        val all = ('!'..'~').joinToString("")
+        check(all.length == 94)
+        token = all
+        api.enqueue(ok(ApiFixtures.read("terms-extract/response.json")))
+
+        client().extractTerms(extractRequest())
+
+        assertEquals(all, api.takeRequest().headers[FerryApiClient.TOKEN_HEADER])
+    }
+
     @Test
     fun `429 退避后重试时重新向提供者取令牌`() = runTest {
         var calls = 0

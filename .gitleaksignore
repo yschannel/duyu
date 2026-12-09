@@ -1,0 +1,2 @@
+# gitleaks 误报：测试里编的假令牌（不对应任何真实服务），只忽略这一个提交的这一行（T-15a，PR #78）
+cbeb80c1c78c735a30b95bd8a2a4e61a6cd7996b:android/core/network/src/test/kotlin/app/ferry/core/network/RedactingLogInterceptorTest.kt:generic-api-key:52

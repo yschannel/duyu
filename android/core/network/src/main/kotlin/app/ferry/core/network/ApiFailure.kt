@@ -1,6 +1,9 @@
 package app.ferry.core.network
 
 import app.ferry.core.network.model.ApiErrorBody
+import app.ferry.core.network.model.ContractCodes
+import app.ferry.core.network.model.contractCode
+import app.ferry.core.network.model.redacted
 
 /**
  * 请求级失败，按 backend-api.md 第 0 节的错误码表分类；上层按类型决定怎么处理：
@@ -15,7 +18,10 @@ import app.ferry.core.network.model.ApiErrorBody
  * | [Unexpected] | 契约外的状态码或响应体，按不可重试处理 |
  */
 sealed interface ApiFailure {
-    data class BadRequest(val message: String) : ApiFailure
+    /** [message] 是服务端的说明，可能回显请求内容，toString 只给长度（诊断规则见 Redaction.kt）。 */
+    data class BadRequest(val message: String) : ApiFailure {
+        override fun toString(): String = "BadRequest(message=${redacted(message)})"
+    }
 
     data object Unauthorized : ApiFailure
 
@@ -29,7 +35,11 @@ sealed interface ApiFailure {
     /** 连不上、超时或读写中断；[reason] 只放异常类名，不带地址、令牌或正文。 */
     data class Network(val reason: String) : ApiFailure
 
-    data class Unexpected(val httpStatus: Int, val code: String?) : ApiFailure
+    /** [code] 来自服务端，可能不在契约里：toString 只原样打印契约码，其余只给长度。 */
+    data class Unexpected(val httpStatus: Int, val code: String?) : ApiFailure {
+        override fun toString(): String =
+            "Unexpected(httpStatus=$httpStatus, code=${contractCode(code, ContractCodes.ERROR_CODES)})"
+    }
 }
 
 /** 是否应交给离线降级处理（backend-api.md 第 5 节：网络断开或收到 `UPSTREAM_UNAVAILABLE`）。 */
@@ -50,7 +60,8 @@ internal object ErrorMapping {
     private const val HTTP_TOO_MANY_REQUESTS = 429
     private const val HTTP_SERVICE_UNAVAILABLE = 503
 
-    private val contract = mapOf(
+    /** 错误码 → HTTP 状态；码的集合须与 [ContractCodes.ERROR_CODES] 一致（DiagnosticRedactionTest 核对）。 */
+    internal val contract = mapOf(
         "BAD_REQUEST" to HTTP_BAD_REQUEST,
         "UNAUTHORIZED" to HTTP_UNAUTHORIZED,
         "CONTENT_BLOCKED" to HTTP_UNPROCESSABLE,

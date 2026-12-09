@@ -45,8 +45,10 @@ data class SenseDto(
     val gloss: String,
     val authority: String
 ) {
-    override fun toString(): String = "SenseDto(subjectTag=$subjectTag, translation=${redacted(translation)}, " +
-        "gloss=${redacted(gloss)}, authority=$authority)"
+    // subject_tag 是词库或模型给的自由字符串（T-14），按诊断规则只给长度
+    override fun toString(): String = "SenseDto(subjectTag=${redacted(subjectTag)}, " +
+        "translation=${redacted(translation)}, " +
+        "gloss=${redacted(gloss)}, authority=${contractCode(authority, ContractCodes.AUTHORITIES)})"
 }
 
 /** NDJSON 流里 `type = "segment"` 的一行（backend-api.md 第 3 节）。 */
@@ -86,13 +88,17 @@ data class SuspectFlagDto(
     val detail: String,
     val alternatives: List<String>
 ) {
-    override fun toString(): String = "SuspectFlagDto(kind=$kind, sourceStart=$sourceStart, sourceEnd=$sourceEnd, " +
+    override fun toString(): String = "SuspectFlagDto(kind=${contractCode(kind, ContractCodes.SUSPECT_KINDS)}, " +
+        "sourceStart=$sourceStart, sourceEnd=$sourceEnd, " +
         "targetStart=$targetStart, targetEnd=$targetEnd, detail=${redacted(detail)}, " +
         "alternatives=${redacted(alternatives)})"
 }
 
 @Serializable
-data class SegmentErrorDto(@SerialName("segment_id") val segmentId: String, val code: String)
+data class SegmentErrorDto(@SerialName("segment_id") val segmentId: String, val code: String) {
+    override fun toString(): String =
+        "SegmentErrorDto(segmentId=$segmentId, code=${contractCode(code, ContractCodes.ERROR_CODES)})"
+}
 
 @Serializable
 data class DoneDto(val usage: UsageDto, @SerialName("cached_segments") val cachedSegments: StrictInt)
@@ -108,4 +114,7 @@ data class UsageDto(
 data class ApiErrorBody(val error: ApiErrorDetail)
 
 @Serializable
-data class ApiErrorDetail(val code: String, val message: String)
+data class ApiErrorDetail(val code: String, val message: String) {
+    override fun toString(): String =
+        "ApiErrorDetail(code=${contractCode(code, ContractCodes.ERROR_CODES)}, message=${redacted(message)})"
+}
