@@ -14,6 +14,15 @@
     <string name="reader_analysis_failed_busy">术语分析暂停：服务繁忙，请稍后重试。原文可以照常阅读。</string>
     <string name="reader_analysis_failed_rejected">术语分析暂停：服务返回了无法使用的结果。原文可以照常阅读。</string>
     <string name="reader_analysis_retry">重试</string>
+    <string name="reader_translating">正在翻译…</string>
+    <string name="reader_translation_blocked">无法翻译该段</string>
+    <string name="reader_translation_unavailable">暂时无法翻译</string>
+    <string name="reader_translation_retry">重试</string>
+    <string name="reader_translation_slow">翻译服务响应较慢，单段最长可能要等 5 分钟。原文可以照常阅读。</string>
+    <string name="reader_translation_cancel">取消</string>
+    <string name="reader_term_usage_label">术语</string>
+    <string name="reader_term_usage_item">%1$s → %2$s</string>
+    <string name="reader_term_usage_unmatched">%1$s → %2$s（未采用约定译名）</string>
     <string name="default_course_name">数据结构</string>
     <string name="import_pick_pdf">导入 PDF</string>
     <string name="import_in_progress">正在导入…</string>

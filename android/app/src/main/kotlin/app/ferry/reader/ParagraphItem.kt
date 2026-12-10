@@ -2,11 +2,16 @@ package app.ferry.reader
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -15,43 +20,81 @@ import androidx.compose.ui.unit.dp
 import app.ferry.R
 import app.ferry.core.designsystem.AiLabel
 import app.ferry.core.model.SegmentRole
+import app.ferry.core.model.TermUsage
 
 /** 一个段落：原文；对照模式下，原文下方是经过 AiLabel 的译文（只在指纹一致时，data-model.md 第 3 节）。 */
 @Composable
-fun ParagraphItem(paragraph: ReaderParagraph, mode: ReaderMode, modifier: Modifier = Modifier) {
+fun ParagraphItem(
+    paragraph: ReaderParagraph,
+    mode: ReaderMode,
+    modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {}
+) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = paragraph.text,
             style = originalStyle(paragraph.role),
             color = MaterialTheme.colorScheme.onBackground
         )
-        if (mode == ReaderMode.BILINGUAL) BilingualPart(paragraph.translation)
+        if (mode == ReaderMode.BILINGUAL) BilingualPart(paragraph.translation, onRetry)
     }
 }
 
 @Composable
-private fun BilingualPart(translation: ParagraphTranslation) {
+private fun BilingualPart(translation: ParagraphTranslation, onRetry: () -> Unit) {
     when (translation) {
         is ParagraphTranslation.Ready -> AiLabel(
             modelId = translation.modelId,
             promptVersion = translation.promptVersion,
             suspectCount = translation.suspectCount
         ) {
-            Text(
-                text = translation.text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = translation.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (translation.termUsage.isNotEmpty()) TermUsageLine(translation.termUsage)
+            }
         }
         // 第 3 节：未抽取的段落显示原文，标注"正在分析术语"
-        ParagraphTranslation.Analyzing -> Text(
-            text = stringResource(R.string.reader_analyzing_terms),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        ParagraphTranslation.Analyzing -> Hint(stringResource(R.string.reader_analyzing_terms))
+        ParagraphTranslation.Waiting -> Hint(stringResource(R.string.reader_translating))
+        // backend-api.md 第 0 节：CONTENT_BLOCKED 显示原文，标注"无法翻译该段"
+        ParagraphTranslation.Blocked -> Hint(
+            stringResource(R.string.reader_translation_blocked),
+            MaterialTheme.colorScheme.error
         )
-        // 没有当前指纹下的译文：只显示原文
+        // 第 5 节：没有缓存的段落显示原文，标注"暂时无法翻译"
+        ParagraphTranslation.Unavailable -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Hint(stringResource(R.string.reader_translation_unavailable))
+            TextButton(onClick = onRetry, modifier = Modifier.testTag(ReaderTags.TRANSLATION_RETRY)) {
+                Text(stringResource(R.string.reader_translation_retry))
+            }
+        }
+        // 没有当前指纹下的译文、还没请求：只显示原文
         ParagraphTranslation.Pending -> Unit
     }
+}
+
+/** 术语使用声明（AGENTS.md 第 5 节"可核查"）：每个术语按约定译名还是没按，逐条列出。 */
+@Composable
+private fun TermUsageLine(usages: List<TermUsage>) {
+    val label = stringResource(R.string.reader_term_usage_label)
+    val items = usages.map { u ->
+        val res = if (u.matched) R.string.reader_term_usage_item else R.string.reader_term_usage_unmatched
+        stringResource(res, u.source, u.usedTranslation)
+    }
+    Text(
+        text = "$label：${items.joinToString("；")}",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun Hint(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
 }
 
 @Composable

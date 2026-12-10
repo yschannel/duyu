@@ -2,6 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!--
+      只在 debug 构建：Android 17（API 37）起，targetSdk 37 的 App 访问局域网地址需要这个运行时权限，
+      模拟器的 10.0.2.2（本机后端）也算局域网；不声明时连接直接超时。正式构建走公网 HTTPS，用不到。
+      授权：adb shell pm grant app.ferry android.permission.ACCESS_LOCAL_NETWORK
+    -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <!-- 只在 debug 构建：放行模拟器到本机后端的明文 HTTP（见 res/xml/network_security_config.xml） -->
     <application
         android:networkSecurityConfig="@xml/network_security_config"
