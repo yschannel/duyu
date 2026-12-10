@@ -6,6 +6,7 @@ import app.ferry.core.network.model.TranslateRequest
 import app.ferry.core.network.stream.NdjsonStreamReader
 import app.ferry.core.network.stream.TranslateEvent
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -118,7 +119,13 @@ class FerryApiClient(
     /** 等响应头期间被取消时同样取消调用（不然 execute 会一直阻塞到服务端回应）。 */
     private suspend fun executeOnce(request: Request): Opened = try {
         val call = httpClient.newCall(request)
-        val response = call.cancelOnCancellation { withContext(ioDispatcher) { call.execute() } }
+        var received: Response? = null
+        val response = try {
+            call.cancelOnCancellation { withContext(ioDispatcher) { call.execute().also { received = it } } }
+        } catch (e: CancellationException) {
+            received?.close() // execute 已返回、结果被 withContext 丢掉：关掉它，连接才能释放
+            throw e
+        }
         if (response.isSuccessful) {
             Opened.Ok(call, response)
         } else {
