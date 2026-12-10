@@ -5,13 +5,14 @@ import app.ferry.core.network.ApiErrorHandlingTest.Companion.ok
 import app.ferry.core.network.ApiErrorHandlingTest.Companion.translateRequest
 import app.ferry.core.network.StreamFixtureParsingTest.Companion.DONE_LINE
 import app.ferry.core.network.stream.TranslateEvent
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect
+import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,6 +37,18 @@ class StreamAndRetryEdgeTest {
 
     private fun client(token: () -> String? = { "token" }) =
         FerryApiClient(baseUrl = server.url("/v1/"), tokenProvider = token, retryPolicy = RetryPolicy(maxRetries = 2))
+
+    /** 第一次收到 429 时完成：拦截器在 execute 返回之前运行，客户端此后才去退避，退避之后才再取令牌。 */
+    private val first429 = CompletableDeferred<Unit>()
+
+    private fun signalingClient(token: () -> String?) = FerryApiClient(
+        baseUrl = server.url("/v1/"),
+        tokenProvider = token,
+        httpClient = OkHttpClient.Builder().addInterceptor { chain ->
+            chain.proceed(chain.request()).also { if (it.code == HTTP_TOO_MANY) first429.complete(Unit) }
+        }.build(),
+        retryPolicy = RetryPolicy(maxRetries = 2)
+    )
 
     private fun rateLimited() = MockResponse.Builder().code(429).addHeader("Retry-After", "1")
         .addHeader("Content-Type", "application/json")
@@ -105,11 +118,13 @@ class StreamAndRetryEdgeTest {
         server.enqueue(rateLimited())
         server.enqueue(ok(ApiFixtures.read("terms-extract/response.json")))
         launch {
-            delay(ROTATE_AT_MILLIS)
+            first429.await()
+            // 此刻第一次请求已收到 429、第二次还没发出：轮换确实落在退避期间（Codex 第 1 轮 P2-2）
+            assertEquals(1, server.requestCount)
             token = "token-new"
         }
 
-        val result = client { token }.extractTerms(extractRequest())
+        val result = signalingClient { token }.extractTerms(extractRequest())
 
         assertTrue(result is ApiResult.Success)
         assertEquals(listOf("token-old", "token-new", "token-new"), sentTokens(3))
@@ -122,11 +137,13 @@ class StreamAndRetryEdgeTest {
         server.enqueue(rateLimited())
         server.enqueue(ok(fixtureLines.joinToString("\n", postfix = "\n"), "application/x-ndjson"))
         launch {
-            delay(ROTATE_AT_MILLIS)
+            first429.await()
+            // 此刻第一次请求已收到 429、第二次还没发出：轮换确实落在退避期间（Codex 第 1 轮 P2-2）
+            assertEquals(1, server.requestCount)
             token = "token-new"
         }
 
-        val events = client { token }.translate(translateRequest()).toList()
+        val events = signalingClient { token }.translate(translateRequest()).toList()
 
         assertTrue(events.last() is TranslateEvent.Done)
         assertEquals(listOf("token-old", "token-new", "token-new"), sentTokens(3))
@@ -143,7 +160,6 @@ class StreamAndRetryEdgeTest {
     private companion object {
         const val DISCONNECTS = 3
 
-        /** 第一次 429 后要退避 1 秒；在这 1 秒中间换令牌。 */
-        const val ROTATE_AT_MILLIS = 500L
+        const val HTTP_TOO_MANY = 429
     }
 }

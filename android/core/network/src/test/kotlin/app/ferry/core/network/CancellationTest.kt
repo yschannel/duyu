@@ -131,7 +131,8 @@ class CancellationTest {
         server.enqueue(stalledAfter("{\"terms\":", "application/json"))
         val job = CoroutineScope(Dispatchers.Default).launch { client().extractTerms(extractRequest()) }
 
-        assertTrue("没有收到响应头", headersReceived.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        // 等客户端真的开始读正文再取消；只等响应头的话，取消可能落在 execute 阶段（Codex 第 1 轮 P2-1）
+        assertTrue("客户端没有开始读正文", bodyReadStarted.await(WAIT_SECONDS, TimeUnit.SECONDS))
         withTimeout(WAIT_SECONDS * MILLIS) { job.cancelAndJoin() }
 
         assertCallCanceledAndReleased()

@@ -167,6 +167,23 @@ class ReaderAnalysisTest {
         assertNull(vm.state.value.analysis)
     }
 
+    /** 取消后重试，新一轮里一批又等太久时，等待提示和"取消"照样出现（Codex 第 1 轮后续改进）。 */
+    @Test
+    fun retryAfterCancelStartsTimingAgain() = runTest {
+        val vm = viewModel()
+        progress!!(AnalysisProgress(0, 2))
+        vm.onIntent(ReaderIntent.CancelAnalysis)
+        assertEquals(AnalysisStatus.Cancelled, vm.state.value.analysis)
+
+        vm.onIntent(ReaderIntent.RetryAnalysis)
+        progress!!(AnalysisProgress(0, 2))
+        assertEquals(AnalysisStatus.Running(0, 2, slow = false), vm.state.value.analysis)
+        advanceTimeBy(ReaderViewModel.SLOW_ANALYSIS_MILLIS + 1)
+
+        assertEquals(listOf("doc", "doc"), calls)
+        assertEquals(AnalysisStatus.Running(0, 2, slow = true), vm.state.value.analysis)
+    }
+
     @Test
     fun cancelWhenNothingRunsChangesNothing() {
         finish = CompletableDeferred(AnalysisOutcome.Failed(AnalysisFailure.OFFLINE))
