@@ -20,12 +20,14 @@ class TranslationPlanTest {
     private fun ids(range: IntRange) = range.map { "s$it" }
 
     @Test
-    fun `表驱动：视口内先成一批，其后紧挨着的最多 20 段再成一批`() {
+    fun `表驱动：视口内先成一批，其后 20 段的预取窗口里需要的再成一批`() {
         val cases = listOf(
             Case("全部需要", order.toSet(), ids(3..5).toSet(), listOf(ids(3..5), ids(6..25))),
             Case("视口内已有译文时只预取", order.toSet() - ids(3..5), ids(3..5).toSet(), listOf(ids(6..25))),
-            Case("预取跳过不需要的段落", (ids(0..10) + ids(30..59)).toSet(), ids(0..1).toSet(),
-                listOf(ids(0..1), ids(2..10) + ids(30..40))),
+            // 预取窗口是视口之后的 20 段（不论需不需要），只请求窗口里需要的；窗口外的等滚到再说
+            Case("预取窗口固定 20 段，只发其中需要的", (ids(0..10) + ids(30..59)).toSet(), ids(0..1).toSet(),
+                listOf(ids(0..1), ids(2..10))),
+            Case("窗口里都不需要时不预取", ids(0..1).toSet(), ids(0..1).toSet(), listOf(ids(0..1))),
             Case("视口在文末：没有可预取的", order.toSet(), ids(57..59).toSet(), listOf(ids(57..59))),
             Case("什么都不需要", emptySet(), ids(0..3).toSet(), emptyList()),
             Case("视口为空时不发请求", order.toSet(), emptySet(), emptyList()),

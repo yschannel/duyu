@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -22,12 +23,15 @@ fun interface DocumentAnalysis {
 /**
  * 阅读页（UDF / MVI）：界面只发 [ReaderIntent]，只读 [state]。
  * 打开文档先读出原文，再续跑术语抽取（data-model.md 第 6 节第 4 步）：每提交一批就重读段落，失败可以重试。
+ * 对照模式下按视口请求翻译（data-model.md 第 3 节），由 [TranslationScheduler] 调度；离开页面时
+ * viewModelScope 取消，进行中的请求随之取消（OkHttp 调用也取消，见 core/network 的 CallCancellation）。
  */
 @HiltViewModel
 class ReaderViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val source: ReaderSource,
-    private val analysis: DocumentAnalysis = DocumentAnalysis { _, _ -> AnalysisOutcome.Complete }
+    private val analysis: DocumentAnalysis = DocumentAnalysis { _, _ -> AnalysisOutcome.Complete },
+    translation: DocumentTranslation = DocumentTranslation { _, _ -> emptyFlow() }
 ) : ViewModel() {
     private val docId: String = checkNotNull(savedStateHandle[ARG_DOC_ID]) { "reader needs $ARG_DOC_ID" }
 
@@ -36,26 +40,33 @@ class ReaderViewModel @Inject constructor(
 
     private var analysisJob: Job? = null
 
+    /** 从库里读出的段落（底稿）；界面看到的是叠上翻译状态之后的 [ReaderState.paragraphs]。 */
+    private var base: List<ReaderParagraph> = emptyList()
+    private var visible: Set<String> = emptySet()
+    private val translations =
+        TranslationScheduler(viewModelScope, translation, docId, SLOW_TRANSLATION_MILLIS, ::publish)
+
     init {
         viewModelScope.launch {
             val title = source.title(docId).orEmpty()
-            val paragraphs = source.load(docId)
+            base = source.load(docId)
             _state.update {
-                it.copy(
-                    loading = false,
-                    title = title,
-                    paragraphs = paragraphs,
-                    anchorSegmentId = paragraphs.firstOrNull()?.segmentId
-                )
+                it.copy(loading = false, title = title, anchorSegmentId = base.firstOrNull()?.segmentId)
             }
+            publish()
             runAnalysis()
         }
     }
 
     fun onIntent(intent: ReaderIntent) = when (intent) {
         is ReaderIntent.SetMode -> setMode(intent.mode)
-        is ReaderIntent.ViewportChanged -> viewportChanged(intent.topSegmentId)
+        is ReaderIntent.ViewportChanged -> viewportChanged(intent)
         ReaderIntent.RetryAnalysis -> runAnalysis()
+        ReaderIntent.RetryTranslation -> {
+            translations.clearUnavailable()
+            requestTranslations()
+        }
+        ReaderIntent.CancelTranslation -> translations.cancelAll()
     }
 
     private fun runAnalysis() {
@@ -72,23 +83,45 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    /** 重读段落（抽取改变了哪些段落"正在分析术语"）；模式和锚点不变。 */
+    /** 重读段落（抽取改变了哪些段落"正在分析术语"、翻译写入了哪些缓存）；模式和锚点不变。 */
     private suspend fun reload() {
-        val paragraphs = source.load(docId)
-        _state.update { it.copy(paragraphs = paragraphs) }
+        base = source.load(docId)
+        requestTranslations()
+        publish()
     }
 
-    private fun setMode(mode: ReaderMode) = _state.update { s ->
-        if (s.mode == mode) return@update s
-        val request = s.anchorSegmentId?.let { ScrollRequest(it, (s.scrollRequest?.seq ?: 0) + 1) }
-        s.copy(mode = mode, scrollRequest = request ?: s.scrollRequest)
+    /** 把底稿和翻译状态合成界面状态。 */
+    private fun publish() {
+        _state.update { it.copy(paragraphs = translations.apply(base), translationSlow = translations.slow) }
     }
 
-    private fun viewportChanged(segmentId: String) = _state.update { s ->
-        if (s.paragraphs.none { it.segmentId == segmentId }) s else s.copy(anchorSegmentId = segmentId)
+    /** 只在对照模式下请求：原文模式不显示译文，不花额度。 */
+    private fun requestTranslations() {
+        if (_state.value.mode != ReaderMode.BILINGUAL) return
+        translations.request(base, visible)
+        publish()
+    }
+
+    private fun setMode(mode: ReaderMode) {
+        _state.update { s ->
+            if (s.mode == mode) return@update s
+            val request = s.anchorSegmentId?.let { ScrollRequest(it, (s.scrollRequest?.seq ?: 0) + 1) }
+            s.copy(mode = mode, scrollRequest = request ?: s.scrollRequest)
+        }
+        requestTranslations()
+    }
+
+    private fun viewportChanged(intent: ReaderIntent.ViewportChanged) {
+        val ids = base.mapTo(HashSet()) { it.segmentId }
+        if (intent.topSegmentId in ids) _state.update { it.copy(anchorSegmentId = intent.topSegmentId) }
+        visible = intent.visibleSegmentIds.filterTo(HashSet()) { it in ids }
+        requestTranslations()
     }
 
     companion object {
         const val ARG_DOC_ID = "docId"
+
+        /** 翻译请求等待超过这么久就显示等待提示和"取消"（服务端单段最长 300 秒，backend 网关超时）。 */
+        const val SLOW_TRANSLATION_MILLIS = 15_000L
     }
 }

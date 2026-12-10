@@ -58,7 +58,9 @@ data class ReaderState(
     val anchorSegmentId: String? = null,
     val scrollRequest: ScrollRequest? = null,
     /** 打开文档时续跑的术语抽取；null 表示没有在跑、也没有失败（全部已抽取或已跑完）。 */
-    val analysis: AnalysisStatus? = null
+    val analysis: AnalysisStatus? = null,
+    /** 翻译请求等了很久（超过 ReaderViewModel.SLOW_TRANSLATION_MILLIS）：显示等待提示和"取消"。 */
+    val translationSlow: Boolean = false
 )
 
 /** 术语抽取的进度或失败原因（data-model.md 第 6 节第 4 步：打开文档时续跑）。 */
@@ -72,11 +74,23 @@ sealed interface AnalysisStatus {
 sealed interface ReaderIntent {
     data class SetMode(val mode: ReaderMode) : ReaderIntent
 
-    /** 界面上报视口顶部的段落（滚动停下或首个可见项变化时）。 */
-    data class ViewportChanged(val topSegmentId: String) : ReaderIntent
+    /**
+     * 界面上报视口：[topSegmentId] 是视口顶部的段落（切换模式时的锚点），[visibleSegmentIds] 是视口内的全部段落
+     * （对照模式下按它请求翻译）。
+     */
+    data class ViewportChanged(
+        val topSegmentId: String,
+        val visibleSegmentIds: List<String> = listOf(topSegmentId)
+    ) : ReaderIntent
 
     /** 术语抽取失败后重试；正在跑时忽略。 */
     data object RetryAnalysis : ReaderIntent
+
+    /** 重发"暂时无法翻译"的段落（"无法翻译该段"的不重发）。 */
+    data object RetryTranslation : ReaderIntent
+
+    /** 取消进行中的翻译请求；等待中的段落改为"暂时无法翻译"，可以重试。 */
+    data object CancelTranslation : ReaderIntent
 }
 
 /** 测试与 UI 自动化用的节点标签。 */
