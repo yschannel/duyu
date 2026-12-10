@@ -32,24 +32,17 @@ class DaoReaderSource @Inject constructor(
     override suspend fun title(docId: String): String? = documents.get(docId)?.title
 
     override suspend fun load(docId: String): List<ReaderParagraph> =
-        segments.getByDocument(docId).map(SegmentEntity::toModel).map { segment ->
-            ReaderParagraph(segment.id, segment.text, segment.role, translationOf(segment))
-        }
+        segments.getByDocument(docId).map(SegmentEntity::toModel).map { paragraphOf(it) }
 
     /** data-model.md 第 3 节：只有一条规则——存在 bindingFingerprint 等于段落当前指纹的译文，才可用。 */
-    private suspend fun translationOf(segment: Segment): ParagraphTranslation {
+    private suspend fun paragraphOf(segment: Segment): ReaderParagraph {
         // 未抽取时绑定集合为空只是"还没准备好"，不能按空指纹找译文
-        if (segment.termsExtractedAt == null) return ParagraphTranslation.Analyzing
-        val fingerprint = bindingFingerprint(bindings.getBySegment(segment.id).map { it.toModel() })
-        val translation = translations.get(segment.id, fingerprint)?.toModel()
-        return when (translation) {
-            null -> ParagraphTranslation.Pending
-            else -> ParagraphTranslation.Ready(
-                text = translation.text,
-                modelId = translation.modelId,
-                promptVersion = translation.promptVersion,
-                suspectCount = translation.flags.size
-            )
+        if (segment.termsExtractedAt == null) {
+            return ReaderParagraph(segment.id, segment.text, segment.role, ParagraphTranslation.Analyzing)
         }
+        val fingerprint = bindingFingerprint(bindings.getBySegment(segment.id).map { it.toModel() })
+        val translation = translations.get(segment.id, fingerprint)?.toModel()?.toReady()
+            ?: ParagraphTranslation.Pending
+        return ReaderParagraph(segment.id, segment.text, segment.role, translation, fingerprint)
     }
 }

@@ -1,6 +1,7 @@
 package app.ferry.reader
 
 import app.ferry.core.model.SegmentRole
+import app.ferry.core.model.TermUsage
 import app.ferry.importer.AnalysisFailure
 
 /** 阅读模式。渐隐模式由 T-18 加入。 */
@@ -11,19 +12,38 @@ sealed interface ParagraphTranslation {
     /** 还没抽取术语（termsExtractedAt == null）：只显示原文，标注"正在分析术语"，不请求翻译。 */
     data object Analyzing : ParagraphTranslation
 
-    /** 没有当前指纹下的译文：只显示原文。翻译请求由 T-12 接入。 */
+    /** 没有当前指纹下的译文，也还没请求：只显示原文；进入视口（对照模式）时请求。 */
     data object Pending : ParagraphTranslation
 
-    /** 当前指纹下的译文；必须经过 AiLabel 显示，带模型 ID 和提示词版本。 */
-    data class Ready(val text: String, val modelId: String, val promptVersion: String, val suspectCount: Int) :
-        ParagraphTranslation
+    /** 已请求、等待结果：显示原文和"正在翻译"。 */
+    data object Waiting : ParagraphTranslation
+
+    /** 服务端拒绝翻译这一段（段落级 CONTENT_BLOCKED 或整批 422，backend-api.md 第 0 节）：显示原文，标注"无法翻译该段"。 */
+    data object Blocked : ParagraphTranslation
+
+    /** 服务不可用、流中断、用户取消等（backend-api.md 第 5 节）：显示原文，标注"暂时无法翻译"，可以重试。 */
+    data object Unavailable : ParagraphTranslation
+
+    /**
+     * 当前指纹下的译文；必须经过 AiLabel 显示，带模型 ID、提示词版本和术语使用声明（[termUsage]）。
+     * [suspectCount] 含客户端不认识的疑点种类（只计数展示，不丢）。
+     */
+    data class Ready(
+        val text: String,
+        val modelId: String,
+        val promptVersion: String,
+        val suspectCount: Int,
+        val termUsage: List<TermUsage> = emptyList()
+    ) : ParagraphTranslation
 }
 
+/** [fingerprint] 是段落当前的 bindingFingerprint；未抽取术语时为 null（data-model.md 第 3 节）。 */
 data class ReaderParagraph(
     val segmentId: String,
     val text: String,
     val role: SegmentRole,
-    val translation: ParagraphTranslation
+    val translation: ParagraphTranslation,
+    val fingerprint: String? = null
 )
 
 /** 让界面把 [segmentId] 滚到视口顶部；[seq] 每次递增，同一锚点连续切换两次也会再滚一次。 */
@@ -65,4 +85,6 @@ object ReaderTags {
     const val MODE_ORIGINAL = "reader_mode_original"
     const val MODE_BILINGUAL = "reader_mode_bilingual"
     const val ANALYSIS_RETRY = "reader_analysis_retry"
+    const val TRANSLATION_RETRY = "reader_translation_retry"
+    const val TRANSLATION_CANCEL = "reader_translation_cancel"
 }

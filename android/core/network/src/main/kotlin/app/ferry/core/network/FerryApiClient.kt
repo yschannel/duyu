@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -47,21 +48,27 @@ class FerryApiClient(
     /** `POST /v1/terms/extract`。 */
     suspend fun extractTerms(request: ExtractRequest): ApiResult<ExtractResponse> {
         val json = FerryJson.encodeToString(ExtractRequest.serializer(), request)
-        val response = when (val opened = open("terms/extract", json)) {
-            is Opened.Failed -> return ApiResult.Failure(opened.failure)
-            is Opened.Ok -> opened.response
+        val opened = when (val outcome = open("terms/extract", json)) {
+            is Opened.Failed -> return ApiResult.Failure(outcome.failure)
+            is Opened.Ok -> outcome
         }
-        return withContext(ioDispatcher) {
-            try {
-                val body = response.use { it.body.string() }
-                ApiResult.Success(FerryJson.decodeFromString(ExtractResponse.serializer(), body))
-            } catch (@Suppress("SwallowedException") e: SerializationException) {
-                // 故意转成类型化结果：异常信息里带响应片段，不往外传
-                ApiResult.Failure(ApiFailure.Unexpected(response.code, code = null))
-            } catch (e: IOException) {
-                ApiResult.Failure(ApiFailure.Network(e.javaClass.simpleName))
-            }
+        val response = opened.response
+        // 收到响应头后被取消：取消调用让阻塞的读退出；finally 再关一次响应体（关闭是幂等的）
+        return try {
+            opened.call.cancelOnCancellation { withContext(ioDispatcher) { decodeExtract(response) } }
+        } finally {
+            response.close()
         }
+    }
+
+    private fun decodeExtract(response: Response): ApiResult<ExtractResponse> = try {
+        val body = response.use { it.body.string() }
+        ApiResult.Success(FerryJson.decodeFromString(ExtractResponse.serializer(), body))
+    } catch (@Suppress("SwallowedException") e: SerializationException) {
+        // 故意转成类型化结果：异常信息里带响应片段，不往外传
+        ApiResult.Failure(ApiFailure.Unexpected(response.code, code = null))
+    } catch (e: IOException) {
+        ApiResult.Failure(ApiFailure.Network(e.javaClass.simpleName))
     }
 
     /**
@@ -72,12 +79,20 @@ class FerryApiClient(
         val json = FerryJson.encodeToString(TranslateRequest.serializer(), request)
         when (val opened = open("translate", json)) {
             is Opened.Failed -> emit(TranslateEvent.Failed(opened.failure))
-            is Opened.Ok -> readStream(opened.response).collect { emit(it) }
+            // 收集方不再要（阅读页关闭、用户取消）时，finally 保证响应体关闭，哪怕读流还没开始
+            is Opened.Ok -> try {
+                readStream(opened).collect { emit(it) }
+            } finally {
+                opened.response.close()
+            }
         }
     }
 
-    private fun readStream(response: Response): Flow<TranslateEvent> = flow {
-        response.use { for (event in NdjsonStreamReader.read(it.body.source())) emit(event) }
+    /** 流式正文在 [ioDispatcher] 上阻塞读；收集方被取消时取消调用，阻塞的读立刻退出。 */
+    private fun readStream(opened: Opened.Ok): Flow<TranslateEvent> = flow {
+        opened.call.cancelOnCancellation {
+            opened.response.use { for (event in NdjsonStreamReader.read(it.body.source())) emit(event) }
+        }
     }.flowOn(ioDispatcher)
 
     /** 发出请求，拿到 2xx 响应或一个失败；429 在这里退避重试，每次重试都重新取令牌。 */
@@ -100,10 +115,12 @@ class FerryApiClient(
         return executeOnce(buildRequest(path, json, token))
     }
 
+    /** 等响应头期间被取消时同样取消调用（不然 execute 会一直阻塞到服务端回应）。 */
     private suspend fun executeOnce(request: Request): Opened = try {
-        val response = withContext(ioDispatcher) { httpClient.newCall(request).execute() }
+        val call = httpClient.newCall(request)
+        val response = call.cancelOnCancellation { withContext(ioDispatcher) { call.execute() } }
         if (response.isSuccessful) {
-            Opened.Ok(response)
+            Opened.Ok(call, response)
         } else {
             Opened.Failed(withContext(ioDispatcher) { toFailure(response) })
         }
@@ -123,7 +140,7 @@ class FerryApiClient(
     }
 
     private sealed interface Opened {
-        data class Ok(val response: Response) : Opened
+        data class Ok(val call: Call, val response: Response) : Opened
 
         data class Failed(val failure: ApiFailure) : Opened
     }
