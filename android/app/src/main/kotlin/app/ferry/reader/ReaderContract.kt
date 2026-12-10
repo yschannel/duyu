@@ -34,7 +34,10 @@ sealed interface ParagraphTranslation {
         val promptVersion: String,
         val suspectCount: Int,
         val termUsage: List<TermUsage> = emptyList()
-    ) : ParagraphTranslation
+    ) : ParagraphTranslation {
+        override fun toString(): String = "Ready(text=${redacted(text)}, modelId=$modelId, " +
+            "promptVersion=$promptVersion, suspectCount=$suspectCount, termUsage=${redacted(termUsage)})"
+    }
 }
 
 /** [fingerprint] 是段落当前的 bindingFingerprint；未抽取术语时为 null（data-model.md 第 3 节）。 */
@@ -44,7 +47,10 @@ data class ReaderParagraph(
     val role: SegmentRole,
     val translation: ParagraphTranslation,
     val fingerprint: String? = null
-)
+) {
+    override fun toString(): String = "ReaderParagraph(segmentId=$segmentId, text=${redacted(text)}, role=$role, " +
+        "translation=$translation, fingerprint=$fingerprint)"
+}
 
 /** 让界面把 [segmentId] 滚到视口顶部；[seq] 每次递增，同一锚点连续切换两次也会再滚一次。 */
 data class ScrollRequest(val segmentId: String, val seq: Int)

@@ -95,18 +95,22 @@ class TranslationRepositoryTest {
             .submit(TermExtractionBatch(course, ids, if (heapIn.isEmpty()) emptyList() else listOf(term)))
     }
 
-    private fun result(id: String, text: String = "二叉堆是一棵树", flags: List<SuspectFlagDto> = emptyList()) =
-        TranslateEvent.Segment(
-            SegmentResultDto(
-                segmentId = id,
-                text = text,
-                termUsage = listOf(TermUsageDto("t1", "binary heap", "二叉堆", matched = true)),
-                flags = flags,
-                confidence = 0.9,
-                modelId = "model-x",
-                promptVersion = "translate.v1"
-            )
+    private fun result(
+        id: String,
+        text: String = "二叉堆是一棵树",
+        flags: List<SuspectFlagDto> = emptyList(),
+        confidence: Double = 0.9
+    ) = TranslateEvent.Segment(
+        SegmentResultDto(
+            segmentId = id,
+            text = text,
+            termUsage = listOf(TermUsageDto("t1", "binary heap", "二叉堆", matched = true)),
+            flags = flags,
+            confidence = confidence,
+            modelId = "model-x",
+            promptVersion = "translate.v1"
         )
+    )
 
     private val done = TranslateEvent.Done(UsageDto(1, 1), 0)
 
@@ -242,6 +246,21 @@ class TranslationRepositoryTest {
 
         assertEquals(listOf(unavailable("s0")), repository().translate(doc, listOf("s0")).toList())
         assertNull(stored("s0"))
+    }
+
+    @Test
+    fun `置信度越界（含转 Float 后会被舍入回界内的值）不展示、不写库，标为暂时无法翻译`() = runTest {
+        // 1.00000001 转 Float 是 1.0f，-1e-50 转 Float 是 -0.0f：必须在转换前按原始 Double 检查
+        for (bad in listOf(1.00000001, -1e-50, 1.5)) {
+            db.clearAllTables()
+            seed("one")
+            extract(listOf("s0"))
+            events = listOf(result("s0", confidence = bad), done)
+
+            val outcomes = repository().translate(doc, listOf("s0")).toList()
+            assertEquals("confidence=$bad", listOf(unavailable("s0")), outcomes)
+            assertNull("confidence=$bad", stored("s0"))
+        }
     }
 
     @Test

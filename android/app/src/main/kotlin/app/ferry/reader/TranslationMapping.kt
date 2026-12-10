@@ -43,7 +43,12 @@ internal fun Segment.toTranslateDto(
 /** 一段结果在客户端的两种去处。 */
 internal sealed interface MappedResult {
     /** 全部疑点 kind 都认得：可以写缓存。 */
-    data class Cacheable(val translation: Translation) : MappedResult
+    data class Cacheable(val translation: Translation) : MappedResult {
+        // Translation 是 core/model 的类型，默认 toString 会带出译文和术语译名
+        override fun toString(): String = "Cacheable(segmentId=${translation.segmentId}, " +
+            "fingerprint=${translation.bindingFingerprint}, text=${redacted(translation.text)}, " +
+            "modelId=${translation.modelId}, promptVersion=${translation.promptVersion})"
+    }
 
     /** 有认不出的疑点 kind：只在内存里展示。 */
     data class DisplayOnly(val ready: ParagraphTranslation.Ready) : MappedResult
@@ -57,6 +62,8 @@ internal sealed interface MappedResult {
  * 即使只在内存里展示，也先按已知部分检查一遍，越界的数据不给界面。
  */
 internal fun SegmentResultDto.toMapped(fingerprint: String, sourceLength: Int, now: Long): MappedResult {
+    // 先按原始 Double 检查：转 Float 会把 1.00000001 舍入成 1.0f、把 -1e-50 变成 -0.0f，越界值就混过去了
+    if (confidence !in 0.0..1.0) return MappedResult.Invalid
     val knownFlags = flags.mapNotNull { f ->
         parseSuspectKind(f.kind)?.let {
             SuspectFlag(it, f.sourceStart, f.sourceEnd, f.targetStart, f.targetEnd, f.detail, f.alternatives)
