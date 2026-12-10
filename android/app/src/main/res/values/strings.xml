@@ -14,6 +14,9 @@
     <string name="reader_analysis_failed_busy">术语分析暂停：服务繁忙，请稍后重试。原文可以照常阅读。</string>
     <string name="reader_analysis_failed_rejected">术语分析暂停：服务返回了无法使用的结果。原文可以照常阅读。</string>
     <string name="reader_analysis_retry">重试</string>
+    <string name="reader_analysis_slow">术语分析较慢（%1$d / %2$d 批），一批最长可能要等约 11 分钟。原文可以照常阅读。</string>
+    <string name="reader_analysis_cancel">取消</string>
+    <string name="reader_analysis_cancelled">术语分析已取消，已完成的部分已保存。原文可以照常阅读。</string>
     <string name="reader_translating">正在翻译…</string>
     <string name="reader_translation_blocked">无法翻译该段</string>
     <string name="reader_translation_unavailable">暂时无法翻译</string>

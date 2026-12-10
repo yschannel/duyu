@@ -25,7 +25,7 @@ class TranslationUiTest {
 
     private val intents = mutableListOf<ReaderIntent>()
 
-    private fun launch(paragraphs: List<ReaderParagraph>, slow: Boolean = false) {
+    private fun launch(paragraphs: List<ReaderParagraph>, slow: Boolean = false, analysis: AnalysisStatus? = null) {
         rule.setContent {
             FerryTheme(darkTheme = false) {
                 ReaderScreen(
@@ -33,7 +33,8 @@ class TranslationUiTest {
                         loading = false,
                         paragraphs = paragraphs,
                         mode = ReaderMode.BILINGUAL,
-                        translationSlow = slow
+                        translationSlow = slow,
+                        analysis = analysis
                     ),
                     onIntent = { intents += it }
                 )
@@ -77,5 +78,19 @@ class TranslationUiTest {
         launch(pending(3), slow = true)
         rule.onNodeWithTag(ReaderTags.TRANSLATION_CANCEL).performClick()
         assertTrue(ReaderIntent.CancelTranslation in intents)
+    }
+
+    @Test
+    fun `术语分析较慢时点取消发出 CancelAnalysis`() {
+        launch(pending(3), analysis = AnalysisStatus.Running(1, 3, slow = true))
+        rule.onNodeWithTag(ReaderTags.ANALYSIS_CANCEL).performClick()
+        assertTrue(ReaderIntent.CancelAnalysis in intents)
+    }
+
+    @Test
+    fun `术语分析取消后点重试发出 RetryAnalysis`() {
+        launch(pending(3), analysis = AnalysisStatus.Cancelled)
+        rule.onNodeWithTag(ReaderTags.ANALYSIS_RETRY).performClick()
+        assertTrue(ReaderIntent.RetryAnalysis in intents)
     }
 }

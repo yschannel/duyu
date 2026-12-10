@@ -50,7 +50,13 @@ fun ReaderScreen(
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.safeDrawingPadding()) {
             ReaderHeader(title = state.title, mode = state.mode, onIntent = onIntent)
-            state.analysis?.let { AnalysisBanner(it, onRetry = { onIntent(ReaderIntent.RetryAnalysis) }) }
+            state.analysis?.let {
+                AnalysisBanner(
+                    it,
+                    onRetry = { onIntent(ReaderIntent.RetryAnalysis) },
+                    onCancel = { onIntent(ReaderIntent.CancelAnalysis) }
+                )
+            }
             if (state.translationSlow) TranslationSlowBanner(onCancel = { onIntent(ReaderIntent.CancelTranslation) })
             when {
                 state.loading -> CenteredHint(stringResource(R.string.reader_loading))

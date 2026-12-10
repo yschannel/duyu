@@ -19,6 +19,9 @@ import app.ferry.core.network.model.ExtractResponse
 import app.ferry.core.network.model.ExtractedTermDto
 import app.ferry.core.network.model.OccurrenceDto
 import app.ferry.core.network.model.SenseDto
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -116,6 +119,35 @@ class TermAnalyzerTest {
         assertEquals(AnalysisOutcome.Complete, analyzer().resume("doc"))
         assertEquals(listOf(40, 5), requests.map { it.segments.size })
         assertEquals("s040", requests.first().segments.first().id)
+    }
+
+    /** 用户在阅读页点"取消"（T-15c）：等第二批时协程被取消，第一批已提交的保留，再续跑只发剩下的段落。 */
+    @Test
+    fun cancellingWhileABatchIsInFlightKeepsCommittedBatches() = runTest {
+        seed(85)
+        val secondSent = CompletableDeferred<Unit>()
+        val never = CompletableDeferred<ApiResult<ExtractResponse>>()
+        val hanging = TermAnalyzer(db.documentDao(), db.courseSpaceDao(), ExtractionWriter(db, now = { 5L })) { r ->
+            requests += r
+            if (requests.size == 2) {
+                secondSent.complete(Unit)
+                never.await()
+            } else {
+                ok(r)
+            }
+        }
+
+        val job = launch { hanging.resume("doc") }
+        secondSent.await()
+        job.cancelAndJoin()
+
+        assertTrue(job.isCancelled)
+        assertEquals(45, pendingIds().size)
+        assertEquals("s040", pendingIds().first())
+
+        requests.clear()
+        assertEquals(AnalysisOutcome.Complete, analyzer().resume("doc"))
+        assertEquals(listOf(40, 5), requests.map { it.segments.size })
     }
 
     @Test

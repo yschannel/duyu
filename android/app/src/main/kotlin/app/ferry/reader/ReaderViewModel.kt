@@ -8,6 +8,7 @@ import app.ferry.importer.AnalysisProgress
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,6 +41,9 @@ class ReaderViewModel @Inject constructor(
 
     private var analysisJob: Job? = null
 
+    /** 当前这批抽取的等待计时；到点把进度换成等待提示加"取消"。 */
+    private var analysisSlowTimer: Job? = null
+
     /** 从库里读出的段落（底稿）；界面看到的是叠上翻译状态之后的 [ReaderState.paragraphs]。 */
     private var base: List<ReaderParagraph> = emptyList()
     private var visible: Set<String> = emptySet()
@@ -62,6 +66,7 @@ class ReaderViewModel @Inject constructor(
         is ReaderIntent.SetMode -> setMode(intent.mode)
         is ReaderIntent.ViewportChanged -> viewportChanged(intent)
         ReaderIntent.RetryAnalysis -> runAnalysis()
+        ReaderIntent.CancelAnalysis -> cancelAnalysis()
         ReaderIntent.RetryTranslation -> {
             translations.clearUnavailable()
             requestTranslations()
@@ -74,13 +79,39 @@ class ReaderViewModel @Inject constructor(
         analysisJob = viewModelScope.launch {
             val outcome = analysis.resume(docId) { progress ->
                 _state.update { it.copy(analysis = AnalysisStatus.Running(progress.done, progress.total)) }
+                restartAnalysisSlowTimer(progress)
                 if (progress.done > 0) reload()
             }
+            analysisSlowTimer?.cancel()
             reload()
             _state.update {
                 it.copy(analysis = (outcome as? AnalysisOutcome.Failed)?.let { f -> AnalysisStatus.Failed(f.reason) })
             }
         }
+    }
+
+    /** 每批开始时重新计时；全部提交后不再计时。 */
+    private fun restartAnalysisSlowTimer(progress: AnalysisProgress) {
+        analysisSlowTimer?.cancel()
+        if (progress.done >= progress.total) return
+        analysisSlowTimer = viewModelScope.launch {
+            delay(SLOW_ANALYSIS_MILLIS)
+            _state.update { s ->
+                val running = s.analysis as? AnalysisStatus.Running ?: return@update s
+                s.copy(analysis = running.copy(slow = true))
+            }
+        }
+    }
+
+    /**
+     * 取消进行中的抽取：协程取消会一路取消到 OkHttp 调用（core/network 的 CallCancellation）。
+     * 已提交的批次各自在 ExtractionWriter 的事务里写完，不受影响；正在写的那批事务回滚，重试时整批重发。
+     */
+    private fun cancelAnalysis() {
+        if (analysisJob?.isActive != true) return
+        analysisJob?.cancel()
+        analysisSlowTimer?.cancel()
+        _state.update { it.copy(analysis = AnalysisStatus.Cancelled) }
     }
 
     /** 重读段落（抽取改变了哪些段落"正在分析术语"、翻译写入了哪些缓存）；模式和锚点不变。 */
@@ -123,5 +154,8 @@ class ReaderViewModel @Inject constructor(
 
         /** 翻译请求等待超过这么久就显示等待提示和"取消"（服务端单段最长 300 秒，backend 网关超时）。 */
         const val SLOW_TRANSLATION_MILLIS = 15_000L
+
+        /** 一批抽取等待超过这么久就显示等待提示和"取消"（一批最长约 11 分钟，见 OkHttp 读超时）。 */
+        const val SLOW_ANALYSIS_MILLIS = 15_000L
     }
 }

@@ -69,12 +69,18 @@ data class ReaderState(
     val translationSlow: Boolean = false
 )
 
-/** 术语抽取的进度或失败原因（data-model.md 第 6 节第 4 步：打开文档时续跑）。 */
+/** 术语抽取的进度、失败原因或已取消（data-model.md 第 6 节第 4 步：打开文档时续跑）。 */
 sealed interface AnalysisStatus {
-    /** 已提交 [done] 批，共 [total] 批。 */
-    data class Running(val done: Int, val total: Int) : AnalysisStatus
+    /**
+     * 已提交 [done] 批，共 [total] 批。[slow]：当前这批等了超过 ReaderViewModel.SLOW_ANALYSIS_MILLIS，
+     * 显示等待提示和"取消"（一批抽取最长约 11 分钟）。
+     */
+    data class Running(val done: Int, val total: Int, val slow: Boolean = false) : AnalysisStatus
 
     data class Failed(val reason: AnalysisFailure) : AnalysisStatus
+
+    /** 用户取消了抽取：已提交的批次保留，可以重试（只发还没抽取的段落）。 */
+    data object Cancelled : AnalysisStatus
 }
 
 sealed interface ReaderIntent {
@@ -87,8 +93,11 @@ sealed interface ReaderIntent {
     data class ViewportChanged(val topSegmentId: String, val visibleSegmentIds: List<String> = listOf(topSegmentId)) :
         ReaderIntent
 
-    /** 术语抽取失败后重试；正在跑时忽略。 */
+    /** 术语抽取失败或取消后重试；正在跑时忽略。 */
     data object RetryAnalysis : ReaderIntent
+
+    /** 取消进行中的术语抽取；没有在跑时忽略。 */
+    data object CancelAnalysis : ReaderIntent
 
     /** 重发"暂时无法翻译"的段落（"无法翻译该段"的不重发）。 */
     data object RetryTranslation : ReaderIntent
@@ -103,6 +112,7 @@ object ReaderTags {
     const val MODE_ORIGINAL = "reader_mode_original"
     const val MODE_BILINGUAL = "reader_mode_bilingual"
     const val ANALYSIS_RETRY = "reader_analysis_retry"
+    const val ANALYSIS_CANCEL = "reader_analysis_cancel"
     const val TRANSLATION_RETRY = "reader_translation_retry"
     const val TRANSLATION_CANCEL = "reader_translation_cancel"
 }

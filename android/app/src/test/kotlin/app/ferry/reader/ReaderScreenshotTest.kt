@@ -84,6 +84,29 @@ class ReaderScreenshotTest {
 
     @Test
     @Config(qualifiers = PHONE_LIGHT)
+    fun analysisSlowPhoneLight() = captureAnalysis(
+        "reader_analysis_slow_phone_light",
+        dark = false,
+        AnalysisStatus.Running(1, 3, slow = true)
+    )
+
+    @Test
+    @Config(qualifiers = PHONE_DARK)
+    fun analysisSlowPhoneDark() =
+        captureAnalysis("reader_analysis_slow_phone_dark", dark = true, AnalysisStatus.Running(1, 3, slow = true))
+
+    @Test
+    @Config(qualifiers = PHONE_LIGHT)
+    fun analysisCancelledPhoneLight() =
+        captureAnalysis("reader_analysis_cancelled_phone_light", dark = false, AnalysisStatus.Cancelled)
+
+    @Test
+    @Config(qualifiers = PHONE_DARK)
+    fun analysisCancelledPhoneDark() =
+        captureAnalysis("reader_analysis_cancelled_phone_dark", dark = true, AnalysisStatus.Cancelled)
+
+    @Test
+    @Config(qualifiers = PHONE_LIGHT)
     fun aiLabelLight() = captureAiLabel("ai_label_light", dark = false)
 
     @Test
