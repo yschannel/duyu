@@ -57,7 +57,14 @@ class RealExtractResponseTest(private val dir: String) {
     private fun resource(name: String): String? =
         javaClass.getResourceAsStream("/$dir/$name")?.use { it.readBytes().toString(Charsets.UTF_8) }
 
-    /** 特殊 Unicode 那份录制（T-15c）：原文里确实有连字、组合字符和补充平面字符，否则核对的不是想核对的情况。 */
+    /**
+     * 特殊 Unicode 那份录制（T-15c）：原文里确实有连字、组合字符和补充平面字符，否则核对的不是想核对的情况；
+     * 并且至少有一个出现位置排在补充平面字符之后——UTF-16 偏移和码点偏移在那里才不同，切片核对才有意义。
+     *
+     * 已知缺口（12/10 录制查出，本人决定记待办、不在本任务修后端）：含连字、组合字符、长破折号的术语
+     * （如 max-ﬂow、naïve、red–black tree）一个都没进响应，red–black tree 只剩 tree。推测是模型交回规范化后的写法，
+     * 服务端按字面在原文里定位不到而丢弃。所以这里不要求 surface 本身含非 ASCII 字符；修好后端后应加回这条断言。
+     */
     @Test
     fun unicodeRecordingReallyContainsTheSpecialCharacters() {
         assumeTrue(dir == UNICODE_DIR)
@@ -65,8 +72,11 @@ class RealExtractResponseTest(private val dir: String) {
         assertTrue("缺连字", text.any { it in LIGATURES })
         assertTrue("缺组合字符", text.any { Character.getType(it) == Character.NON_SPACING_MARK.toInt() })
         assertTrue("缺补充平面字符", text.any { it.isHighSurrogate() })
-        val surfaces = response.terms.flatMap { t -> t.occurrences.map { it.surface } }
-        assertTrue("没有一个 surface 含非 ASCII 字符，切片核对没有覆盖到", surfaces.any { s -> s.any { it.code > ASCII_MAX } })
+        val texts = request.segments.associate { it.id to it.text }
+        val afterSurrogate = response.terms.flatMap { it.occurrences }.any { o ->
+            texts.getValue(o.segmentId).take(o.start).any { it.isHighSurrogate() }
+        }
+        assertTrue("没有出现位置排在补充平面字符之后，UTF-16 偏移没有被核对到", afterSurrogate)
     }
 
     @Test
@@ -102,7 +112,6 @@ class RealExtractResponseTest(private val dir: String) {
         /** 自拟特殊 Unicode 原文的那份录制（RealExtractRecorder 的 FERRY_RECORD_SYNTHETIC 模式）。 */
         const val UNICODE_DIR = "extract-real-unicode"
         private val LIGATURES = '\uFB00'..'\uFB06'
-        private const val ASCII_MAX = 0x7F
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
