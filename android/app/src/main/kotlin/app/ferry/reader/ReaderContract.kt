@@ -78,10 +78,8 @@ sealed interface ReaderIntent {
      * 界面上报视口：[topSegmentId] 是视口顶部的段落（切换模式时的锚点），[visibleSegmentIds] 是视口内的全部段落
      * （对照模式下按它请求翻译）。
      */
-    data class ViewportChanged(
-        val topSegmentId: String,
-        val visibleSegmentIds: List<String> = listOf(topSegmentId)
-    ) : ReaderIntent
+    data class ViewportChanged(val topSegmentId: String, val visibleSegmentIds: List<String> = listOf(topSegmentId)) :
+        ReaderIntent
 
     /** 术语抽取失败后重试；正在跑时忽略。 */
     data object RetryAnalysis : ReaderIntent

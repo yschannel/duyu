@@ -71,12 +71,13 @@ class TranslationRepositoryTest {
         flowOf(*events.toTypedArray())
     }, now = { 42L })
 
-    private fun reader() =
-        DaoReaderSource(db.documentDao(), db.segmentDao(), db.termBindingDao(), db.translationDao())
+    private fun reader() = DaoReaderSource(db.documentDao(), db.segmentDao(), db.termBindingDao(), db.translationDao())
 
     private suspend fun seed(vararg texts: String) {
         db.courseSpaceDao().insert(CourseSpace(course, "DS", Subject.CS, null, emptyList(), 0L, 0L).toEntity())
-        val segments = texts.mapIndexed { i, t -> Segment("s$i", doc, i, "ch1/p$i", SegmentRole.BODY, t, 1, null, null) }
+        val segments = texts.mapIndexed { i, t ->
+            Segment("s$i", doc, i, "ch1/p$i", SegmentRole.BODY, t, 1, null, null)
+        }
         ImportWriter(db).importDocument(Document(doc, course, "ch1", DocSource.PDF_TEXT, "hash", 1, 1, 0L), segments)
     }
 
@@ -181,10 +182,10 @@ class TranslationRepositoryTest {
         seed("one", "two")
         extract(listOf("s0", "s1"))
         val cases = mapOf(
-            ApiFailure.ContentBlocked to ::Blocked,
-            ApiFailure.Network("SocketTimeoutException") to ::Unavailable,
-            ApiFailure.UpstreamUnavailable to ::Unavailable,
-            ApiFailure.Unauthorized to ::Unavailable
+            ApiFailure.ContentBlocked to ::blocked,
+            ApiFailure.Network("SocketTimeoutException") to ::unavailable,
+            ApiFailure.UpstreamUnavailable to ::unavailable,
+            ApiFailure.Unauthorized to ::unavailable
         )
         for ((failure, expected) in cases) {
             events = listOf(TranslateEvent.Failed(failure))
@@ -203,7 +204,7 @@ class TranslationRepositoryTest {
             events = listOf(result("s0"), TranslateEvent.Malformed(2, "s1"), ending)
             val outcomes = repository().translate(doc, listOf("s0", "s1", "s2")).toList()
             assertTrue(outcomes[0] is SegmentOutcome.Translated)
-            assertEquals(listOf(Unavailable("s1"), Unavailable("s2")), outcomes.drop(1))
+            assertEquals(listOf(unavailable("s1"), unavailable("s2")), outcomes.drop(1))
         }
     }
 
@@ -239,7 +240,7 @@ class TranslationRepositoryTest {
         val outOfRange = SuspectFlagDto("TERM_MISMATCH", 0, 99, null, null, "越界", emptyList())
         events = listOf(result("s0", flags = listOf(outOfRange)), done)
 
-        assertEquals(listOf(Unavailable("s0")), repository().translate(doc, listOf("s0")).toList())
+        assertEquals(listOf(unavailable("s0")), repository().translate(doc, listOf("s0")).toList())
         assertNull(stored("s0"))
     }
 
@@ -251,10 +252,10 @@ class TranslationRepositoryTest {
         // 请求发出之后、结果到达之前，另一次请求先把同一个 (segmentId, fingerprint) 写进了库
         val racing = TranslationRepository(db, api = { _ ->
             flow {
-                db.translationDao().insert(
-                    Translation("s0", fingerprint, "先到的", emptyList(), emptyList(), 0.8f, "m", "translate.v1", false, 1L)
-                        .toEntity()
+                val first = Translation(
+                    "s0", fingerprint, "先到的", emptyList(), emptyList(), 0.8f, "m", "translate.v1", false, 1L
                 )
+                db.translationDao().insert(first.toEntity())
                 emit(result("s0", "后到的"))
                 emit(done)
             }
@@ -266,7 +267,7 @@ class TranslationRepositoryTest {
         assertEquals("先到的", stored("s0")?.text)
     }
 
-    private fun Blocked(id: String): SegmentOutcome = SegmentOutcome.Blocked(id)
+    private fun blocked(id: String): SegmentOutcome = SegmentOutcome.Blocked(id)
 
-    private fun Unavailable(id: String): SegmentOutcome = SegmentOutcome.Unavailable(id)
+    private fun unavailable(id: String): SegmentOutcome = SegmentOutcome.Unavailable(id)
 }

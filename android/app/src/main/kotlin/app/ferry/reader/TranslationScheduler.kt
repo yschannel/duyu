@@ -36,7 +36,8 @@ internal class TranslationScheduler(
     /** 底稿叠上本次会话的状态。底稿已是 Ready（已写入缓存并重读）时以底稿为准。 */
     fun apply(base: List<ReaderParagraph>): List<ReaderParagraph> = base.map { p ->
         val overlay = overlays[p.segmentId]?.takeIf { it.fingerprint == p.fingerprint }
-        if (overlay == null || p.translation is ParagraphTranslation.Ready) p else p.copy(translation = overlay.translation)
+        val keepBase = overlay == null || p.translation is ParagraphTranslation.Ready
+        if (keepBase) p else p.copy(translation = checkNotNull(overlay).translation)
     }
 
     /** 按视口发出需要的请求。 */

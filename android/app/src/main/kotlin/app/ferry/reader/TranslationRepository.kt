@@ -120,12 +120,11 @@ class TranslationRepository(
         prepared.keys.forEach { settle(SegmentOutcome.Unavailable(it)) }
     }
 
-    private fun segmentError(event: TranslateEvent.SegmentError): SegmentOutcome =
-        if (event.code == CONTENT_BLOCKED) {
-            SegmentOutcome.Blocked(event.segmentId)
-        } else {
-            SegmentOutcome.Unavailable(event.segmentId)
-        }
+    private fun segmentError(event: TranslateEvent.SegmentError): SegmentOutcome = if (event.code == CONTENT_BLOCKED) {
+        SegmentOutcome.Blocked(event.segmentId)
+    } else {
+        SegmentOutcome.Unavailable(event.segmentId)
+    }
 
     private fun wholeBatch(segmentId: String, failure: ApiFailure): SegmentOutcome =
         if (failure == ApiFailure.ContentBlocked) {

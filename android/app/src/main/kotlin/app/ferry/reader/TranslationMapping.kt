@@ -20,7 +20,10 @@ import app.ferry.importer.toWire
  */
 
 /** 段落 + 它的绑定 → 请求里的一段。[senseOf] 按 senseId 给出义项；缺义项时返回 null（数据不完整，不发）。 */
-internal fun Segment.toTranslateDto(bindings: List<TermBinding>, senseOf: (TermBinding) -> Sense?): TranslateSegmentDto? {
+internal fun Segment.toTranslateDto(
+    bindings: List<TermBinding>,
+    senseOf: (TermBinding) -> Sense?
+): TranslateSegmentDto? {
     val dtos = bindings.map { b ->
         val sense = senseOf(b) ?: return null
         BindingDto(
