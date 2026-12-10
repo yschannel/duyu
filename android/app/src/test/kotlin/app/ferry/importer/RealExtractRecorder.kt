@@ -34,6 +34,7 @@ class RealExtractRecorder {
     private val pdf = System.getenv("FERRY_RECORD_PDF")
     private val token = System.getenv("FERRY_RECORD_TOKEN")
     private val baseUrl = System.getenv("FERRY_RECORD_BASE_URL") ?: "http://127.0.0.1:8000/v1/"
+    private val synthetic = System.getenv("FERRY_RECORD_SYNTHETIC") == "1"
 
     @Test
     fun recordOneBatch() {
@@ -41,15 +42,32 @@ class RealExtractRecorder {
         val parse = PdfImporter(PdfTextExtractor(RuntimeEnvironment.getApplication()))
             .parse(File(pdf!!).readBytes(), docId = "record", courseId = "record")
         val segments = (parse.result as SegmentationResult.Parsed).segments
+        record(pick(segments), "extract-real")
+    }
+
+    /**
+     * 自拟特殊 Unicode 原文（T-15c）：解析器会把 PDF 里的连字展开，用 PDF 录不出带连字的请求，所以直接给原文。
+     * 设置 FERRY_RECORD_SYNTHETIC=1 和 FERRY_RECORD_TOKEN 时运行，写到 `extract-real-unicode/`。
+     */
+    @Test
+    fun recordSyntheticUnicodeBatch() {
+        assumeTrue("未设置 FERRY_RECORD_SYNTHETIC / FERRY_RECORD_TOKEN，跳过", synthetic && token != null)
+        val segments = SYNTHETIC_TEXTS.mapIndexed { i, text ->
+            Segment("%016x".format(SYNTHETIC_ID_BASE + i), "record", i, "u/p$i", SegmentRole.BODY, text, 1, null, null)
+        }
+        record(segments, RealExtractResponseTest.UNICODE_DIR)
+    }
+
+    private fun record(segments: List<Segment>, dir: String) {
         val course = CourseSpace("record", "数据结构", Subject.CS, null, emptyList(), 0, 0L)
-        val request = ExtractRequest(course.toContextDto(), pick(segments).map { it.toExtractDto() })
+        val request = ExtractRequest(course.toContextDto(), segments.map { it.toExtractDto() })
 
         val http = OkHttpClient.Builder().readTimeout(READ_TIMEOUT_MINUTES, TimeUnit.MINUTES).build()
         val client = FerryApiClient(baseUrl.toHttpUrl(), tokenProvider = { token }, httpClient = http)
         val result = runBlocking { client.extractTerms(request) }
         check(result is ApiResult.Success) { "请求失败：$result" }
 
-        val out = File("src/test/resources/extract-real").apply { mkdirs() }
+        val out = File("src/test/resources/$dir").apply { mkdirs() }
         out.resolve("request.json").writeText(FerryJson.encodeToString(ExtractRequest.serializer(), request))
         out.resolve("response.json").writeText(FerryJson.encodeToString(ExtractResponse.serializer(), result.value))
         // 只打印计数，不打印原文和术语
@@ -67,5 +85,19 @@ class RealExtractRecorder {
         const val MIN_CHARS = 40
         const val ASCII_MAX = 0x7F
         const val READ_TIMEOUT_MINUTES = 11L
+        const val SYNTHETIC_ID_BASE = 0x7e57_0000L
+
+        /**
+         * 自拟的数据结构句子，每段至少一种特殊字符：连字 ﬁ / ﬂ（U+FB01 / U+FB02）、组合字符（U+0308、U+0301）、
+         * 补充平面字符（数学斜体 U+1D442 / U+1D45B、U+1F333），另有不换行空格。
+         */
+        val SYNTHETIC_TEXTS = listOf(
+            "A \uFB01rst-in \uFB01rst-out queue is the simplest bu\uFB00er.",
+            "The nai\u0308ve string matcher compares the pattern at every shift.",
+            "Merge sort runs in \uD835\uDC42(\uD835\uDC5B log \uD835\uDC5B) time for \uD835\uDC5B keys.",
+            "The max-\uFB02ow min-cut theorem relates maximum \uFB02ow to minimum cut capacity.",
+            "Linear probing resolves colli\u0301sions; see the re\u0301sume\u0301 example.",
+            "A red\u2013black tree \uD83C\uDF33 has height at most 2\u00B7log(n\u00A0+\u00A01)."
+        )
     }
 }

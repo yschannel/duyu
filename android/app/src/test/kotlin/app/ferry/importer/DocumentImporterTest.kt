@@ -10,7 +10,11 @@ import app.ferry.core.domain.pdf.sha256Hex
 import app.ferry.core.model.CourseSpace
 import app.ferry.core.model.DocSource
 import app.ferry.core.model.Subject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -95,6 +99,38 @@ class DocumentImporterTest {
         assertEquals("heaps", db.documentDao().get("doc-1")?.title)
     }
 
+    /**
+     * 同一文件同时导入同一门课两次（T-15c）：两边都在查重时没找到、都去解析，后提交的一次在事务里撞上业务唯一键。
+     * 只入库一份，两边打开同一个文档，后到的一方不报错。
+     */
+    @Test
+    fun concurrentImportsOfTheSameFileStoreOneCopyAndBothOpenIt() = runTest {
+        // newId 在查重没找到之后才调用：两边都走到这里再放行，保证两边都去解析、都去写
+        val bothMissed = CountDownLatch(2)
+        val racing = DocumentImporter(
+            ImportWriter(db),
+            PdfImporter(PdfTextExtractor(RuntimeEnvironment.getApplication())),
+            newId = {
+                val id = synchronized(this@DocumentImporterTest) { "doc-${++ids}" }
+                bothMissed.countDown()
+                check(bothMissed.await(WAIT_SECONDS, TimeUnit.SECONDS)) { "另一次导入没有走到解析" }
+                id
+            },
+            now = { 1_000L },
+            parseDispatcher = Dispatchers.IO
+        )
+        val outcomes = List(2) { async(Dispatchers.IO) { racing.import(pdf, "heaps.pdf", "c1") } }.awaitAll()
+
+        val opened = outcomes.map { it as ImportOutcome.Opened }
+        assertEquals("两边应打开同一个文档", 1, opened.map { it.docId }.toSet().size)
+        assertEquals(listOf(false, true), opened.map { it.created }.sorted())
+        val winner = opened.single { it.created }.docId
+        val loser = setOf("doc-1", "doc-2").single { it != winner }
+        assertEquals(null, db.documentDao().get(loser))
+        assertTrue(db.segmentDao().getByDocument(loser).isEmpty())
+        assertTrue(db.segmentDao().getByDocument(winner).isNotEmpty())
+    }
+
     @Test
     fun sameFileIntoAnotherCourseIsASeparateDocument() = runTest {
         importer.import(pdf, "heaps.pdf", "c1")
@@ -132,5 +168,9 @@ class DocumentImporterTest {
         )
         for ((name, title) in cases) assertEquals(name, title, documentTitle(name))
         assertNotEquals("", documentTitle(""))
+    }
+
+    private companion object {
+        const val WAIT_SECONDS = 10L
     }
 }

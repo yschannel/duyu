@@ -129,7 +129,7 @@ class FerryApiClient(
         if (response.isSuccessful) {
             Opened.Ok(call, response)
         } else {
-            Opened.Failed(withContext(ioDispatcher) { toFailure(response) })
+            Opened.Failed(readFailure(call, response))
         }
     } catch (e: IOException) {
         Opened.Failed(ApiFailure.Network(e.javaClass.simpleName))
@@ -140,6 +140,16 @@ class FerryApiClient(
         .header(TOKEN_HEADER, token)
         .post(json.toRequestBody(JSON_MEDIA_TYPE))
         .build()
+
+    /**
+     * 非 2xx 时读完错误正文再映射错误码。服务端发了响应头后挂住正文时，读同样会阻塞，所以也要在取消时取消调用
+     * （T-15b 审查留下的待办）；finally 再关一次响应（关闭是幂等的），取消发生在读之前也不会漏关。
+     */
+    private suspend fun readFailure(call: Call, response: Response): ApiFailure = try {
+        call.cancelOnCancellation { withContext(ioDispatcher) { toFailure(response) } }
+    } finally {
+        response.close()
+    }
 
     private fun toFailure(response: Response): ApiFailure = response.use {
         val retryAfter = ErrorMapping.parseRetryAfter(it.header("Retry-After"))

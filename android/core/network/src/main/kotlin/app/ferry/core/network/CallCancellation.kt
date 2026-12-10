@@ -19,23 +19,27 @@ import okhttp3.Call
  * [block] 正常结束后不再取消（已完成的调用不必取消，也免得 EventListener 收到多余的 canceled）。
  * [block] 以取消结束时也取消调用：`withContext` 有即时取消语义，阻塞的 `execute` 已经返回、调用方却已被取消时，
  * 它会丢掉拿到的响应直接抛取消；这时守护协程可能已看到"已结束"而不动手，只能在这里补上。
+ * 同理，[block] 正常返回后、作用域等守护协程收尾时被取消，`coroutineScope` 也会以取消结束、丢掉结果（T-15c 连跑时
+ * 查出）：所以 catch 包在整个作用域外面，凡是以取消离开的都取消调用。
  */
-internal suspend fun <T> Call.cancelOnCancellation(block: suspend () -> T): T = coroutineScope {
-    val finished = AtomicBoolean(false)
-    val guard = launch(start = CoroutineStart.UNDISPATCHED) {
+internal suspend fun <T> Call.cancelOnCancellation(block: suspend () -> T): T = try {
+    coroutineScope {
+        val finished = AtomicBoolean(false)
+        val guard = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                if (!finished.get()) this@cancelOnCancellation.cancel()
+            }
+        }
         try {
-            awaitCancellation()
+            block()
         } finally {
-            if (!finished.get()) this@cancelOnCancellation.cancel()
+            finished.set(true)
+            guard.cancel()
         }
     }
-    try {
-        block()
-    } catch (e: CancellationException) {
-        this@cancelOnCancellation.cancel()
-        throw e
-    } finally {
-        finished.set(true)
-        guard.cancel()
-    }
+} catch (e: CancellationException) {
+    cancel()
+    throw e
 }

@@ -97,6 +97,43 @@ class StreamFailureTest {
         assertEquals(3, events.size)
     }
 
+    @Test
+    fun `结尾没有换行的完整 done 行照常结束`() {
+        val events = parse(fixtureLines.joinToString("\n"))
+
+        assertEquals(4, events.size)
+        assertTrue(events.last() is TranslateEvent.Done)
+    }
+
+    @Test
+    fun `结尾是没有换行、写到一半的行：记为 Malformed，再以 MissingDone 结束`() {
+        val events = parse(fixtureLines[0] + "\n" + fixtureLines[1].take(30))
+
+        assertTrue(events[0] is TranslateEvent.Segment)
+        assertEquals(TranslateEvent.Malformed(lineNumber = 2, segmentId = null), events[1])
+        assertEquals(TranslateEvent.MissingDone, events[2])
+        assertEquals(3, events.size)
+    }
+
+    @Test
+    fun `行号按物理行数算，空行也计数`() {
+        val events = parse("\n\n{\"type\":\"segment\"}\n\n{\"type\":\"progress\"}\n$DONE_LINE")
+
+        assertEquals(TranslateEvent.Malformed(lineNumber = 3, segmentId = null), events[0])
+        assertEquals(TranslateEvent.Unknown("progress", lineNumber = 5), events[1])
+        assertTrue(events[2] is TranslateEvent.Done)
+    }
+
+    @Test
+    fun `空行之后断开：Interrupted 的已读行数含空行`() {
+        val source = FailingSource("\n\n" + fixtureLines[0] + "\n\n").buffer()
+
+        val events = NdjsonStreamReader.readAll(source)
+
+        assertTrue(events[0] is TranslateEvent.Segment)
+        assertEquals(TranslateEvent.Interrupted(linesRead = 4), events.last())
+    }
+
     /** 先给出 [content]，再读就抛 IOException，模拟连接中途断开。 */
     private class FailingSource(content: String) : Source {
         private val data = Buffer().writeUtf8(content)
