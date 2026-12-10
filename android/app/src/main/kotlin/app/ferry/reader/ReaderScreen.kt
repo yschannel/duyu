@@ -51,6 +51,7 @@ fun ReaderScreen(
         Column(modifier = Modifier.safeDrawingPadding()) {
             ReaderHeader(title = state.title, mode = state.mode, onIntent = onIntent)
             state.analysis?.let { AnalysisBanner(it, onRetry = { onIntent(ReaderIntent.RetryAnalysis) }) }
+            if (state.translationSlow) TranslationSlowBanner(onCancel = { onIntent(ReaderIntent.CancelTranslation) })
             when {
                 state.loading -> CenteredHint(stringResource(R.string.reader_loading))
                 state.paragraphs.isEmpty() -> CenteredHint(stringResource(R.string.reader_empty))
@@ -89,13 +90,18 @@ private fun ParagraphList(state: ReaderState, onIntent: (ReaderIntent) -> Unit, 
     val paragraphs by rememberUpdatedState(state.paragraphs)
     val currentOnIntent by rememberUpdatedState(onIntent)
 
-    // 上报视口顶部的段落，ViewModel 用它做切换模式时的锚点
+    // 上报视口：顶部段落是切换模式时的锚点；视口内的全部段落用于对照模式下按视口请求翻译
     val minVisiblePx = with(LocalDensity.current) { TOP_PARAGRAPH_MIN_VISIBLE.roundToPx() }
     LaunchedEffect(listState, minVisiblePx) {
-        snapshotFlow { topParagraphIndex(listState.layoutInfo, minVisiblePx) }
+        snapshotFlow {
+            val info = listState.layoutInfo
+            topParagraphIndex(info, minVisiblePx) to info.visibleItemsInfo.map { it.index }
+        }
             .distinctUntilChanged()
-            .collect { index ->
-                index?.let(paragraphs::getOrNull)?.let { currentOnIntent(ReaderIntent.ViewportChanged(it.segmentId)) }
+            .collect { (top, visible) ->
+                val topId = top?.let(paragraphs::getOrNull)?.segmentId ?: return@collect
+                val visibleIds = visible.mapNotNull { paragraphs.getOrNull(it)?.segmentId }
+                currentOnIntent(ReaderIntent.ViewportChanged(topId, visibleIds))
             }
     }
 
@@ -113,7 +119,11 @@ private fun ParagraphList(state: ReaderState, onIntent: (ReaderIntent) -> Unit, 
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         items(state.paragraphs, key = { it.segmentId }, contentType = { it.role }) { paragraph ->
-            ParagraphItem(paragraph = paragraph, mode = state.mode)
+            ParagraphItem(
+                paragraph = paragraph,
+                mode = state.mode,
+                onRetry = { currentOnIntent(ReaderIntent.RetryTranslation) }
+            )
         }
     }
 }
