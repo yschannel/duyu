@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>渡语 T-18 渐隐阅读界面 · C 版注音式草图</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&amp;family=Source+Serif+4:ital,wght@0,400;0,600;1,400&amp;display=swap">
+<style>
+
+body{margin:0}
+rt{font-size:11px;color:#1D4E89;font-family:'Noto Sans SC',sans-serif}
+
+body{margin:0}
+button{font-family:inherit}
+rt{font-size:10px;color:#1D4E89;font-family:'Noto Sans SC',sans-serif}
+a{color:#1D4E89}a:hover{color:#14365F}
+
+body{background:#ECEAE4;font-family:'Noto Sans SC',system-ui,sans-serif;color:#1E2228;padding:32px}
+h1{font-size:22px;margin:0 0 6px} .lead{color:#5B6270;margin:0 0 28px;font-size:14px;max-width:900px;line-height:1.6}
+.row{display:flex;gap:40px;flex-wrap:wrap;align-items:flex-start}
+.scr{margin:0} .scr figcaption{margin-bottom:10px;font-size:14px;display:flex;flex-direction:column;gap:2px}
+.scr figcaption span{color:#5B6270;font-size:13px}
+.phone{width:390px;height:844px;border-radius:36px;overflow:hidden;box-shadow:0 2px 14px rgba(0,0,0,.12);background:#FAF8F3}
+.detail{margin-top:48px;background:#fff;border-radius:12px;display:inline-block;box-shadow:0 2px 14px rgba(0,0,0,.08)}
+</style></head><body>
+<h1>渡语 T-18 渐隐阅读界面 · C 版注音式（选定）</h1>
+<p class="lead">静态草图，只表达布局、层级和交互位置，不是最终视觉。规则以 docs/plan/t-18-fade-ui.md 为准；画面里的段落和词注是示例文字。手机尺寸 390×844 dp。</p>
+<div class="row">
+<figure class="scr"><figcaption><b>C1 四层同屏</b><span>自动密度下，一屏里四个层级同时出现；右侧层级条，底部密度滑杆和"累了"</span></figcaption><div class="phone">
+
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FAF8F3; position: relative; overflow: hidden; font-family: 'Noto Sans SC', system-ui, sans-serif; color: #1E2228; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 12px 0 4px; flex-shrink: 0">
+<button aria-label="返回" style="width: 44px; height: 44px; border: 0; background: none; display: flex; align-items: center; justify-content: center; color: #1E2228"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></button>
+<div style="font-size: 16px; font-weight: 500; flex: 1; white-space: nowrap">第 6 章　堆与优先队列</div>
+</div><div style="padding: 4px 16px 0; flex-shrink: 0">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid #CFC9BC; border-radius: 20px; overflow: hidden; height: 38px">
+<button style="border: 0; background: transparent; font-size: 14px; color: #1E2228">原文</button>
+<button style="border: 0; background: transparent; font-size: 14px; color: #1E2228; border-left: 1px solid #CFC9BC">对照</button>
+<button style="border: 0; border-left: 1px solid #CFC9BC; background: #DCE6F2; color: #14365F; font-size: 14px; font-weight: 600">渐隐</button>
+</div>
+</div><div style="padding: 10px 28px 0 20px; font-size: 12px; color: #5B6270">这一屏 4 段里 2 段读原文</div>
+<div style="display: flex; flex-direction: column; gap: 22px; padding: 12px 28px 0 20px">
+<div style="font-family: 'Source Serif 4', Georgia, serif; font-size: 21px; font-weight: 600">6.2　Binary Heaps</div>
+<div style=""><p style="font-size: 15.5px; line-height: 1.75; color: #1E2228; margin: 0">定义 6.1　<span style="font-family: 'Source Serif 4', Georgia, serif; border-bottom: 1px dotted #1D4E89">binary heap</span> 是一棵 <span style="font-family: 'Source Serif 4', Georgia, serif; border-bottom: 1px dotted #1D4E89">complete binary tree</span>，其中每个结点的 <span style="font-family: 'Source Serif 4', Georgia, serif; border-bottom: 1px dotted #1D4E89">key</span> 都不大于其子结点的 <span style="font-family: 'Source Serif 4', Georgia, serif; border-bottom: 1px dotted #1D4E89">key</span>。</p></div>
+<div style=""><p style="font-size: 15.5px; line-height: 1.75; color: #1E2228; margin: 0">因为这棵树是完全的，它可以放进数组：下标 i 的子结点在 2i + 1 和 2i + 2，所以不需要指针。</p></div>
+<div style=""><p style="font-family: 'Source Serif 4', Georgia, serif; font-size: 16.5px; line-height: 2.15; color: #1E2228; margin: 0">To insert a key, we put it at the end of the array and let it <ruby>sift up<rt>上滤</rt></ruby> until <ruby>heap order<rt>堆序</rt></ruby> is restored.</p></div>
+<div style=""><p style="font-family: 'Source Serif 4', Georgia, serif; font-size: 16.5px; line-height: 1.6; color: #1E2228; margin: 0">Each swap takes constant time and the tree has logarithmic height, so insertion runs in <i>O</i>(log <i>n</i>) time.</p></div>
+<div style=""><p style="font-family: 'Source Serif 4', Georgia, serif; font-size: 16.5px; line-height: 2.15; color: #1E2228; margin: 0">Removing the minimum works the other way: the last key moves to the root and <ruby>sifts down<rt>下滤</rt></ruby>.</p></div>
+</div><div aria-hidden="true" style="position: absolute; right: 6px; top: 116px; bottom: 96px; width: 8px; display: flex; flex-direction: column; gap: 4px">
+<div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #4F79AD"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #4F79AD"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #4F79AD"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #4F79AD"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #4F79AD"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #4F79AD"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div>
+<div style="position: absolute; left: -3px; right: -3px; top: 52px; height: 72px; border: 1.5px solid #1E2228; border-radius: 3px"></div>
+</div><div style="position: absolute; left: 0; right: 0; bottom: 0; height: 88px; background: #FFFFFF; border-top: 1px solid #E4E0D6; padding: 10px 14px 0 18px; box-sizing: border-box; display: flex; gap: 12px; align-items: flex-start">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 6px; ">
+<div style="font-size: 11.5px; color: #5B6270">阅读密度</div>
+<div aria-label="阅读密度" style="position: relative; height: 20px">
+<div style="position: absolute; left: 10%; right: 10%; top: 9px; height: 2px; background: #9DB4D2"></div>
+<div style="position: absolute; left: calc(10% - 10px); top: 0; width: 20px; height: 20px; border-radius: 50%; background: #1D4E89; box-shadow: 0 1px 3px rgba(0,0,0,0.25)"></div>
+</div>
+<div style="display: flex"><span style="flex: 1; text-align: center; font-size: 11.5px; color: #1E2228; font-weight: 600;">自动</span><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">L0</span><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">L1</span><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">L2</span><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">L3</span></div>
+</div>
+<button aria-label="今天累了" aria-pressed="false" style="width: 52px; height: 52px; border-radius: 26px; border: 1px solid #CFC9BC; background: #FFFFFF; color: #1E2228; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 10px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg><span>累了</span></button>
+</div>
+</div>
+</div></figure>
+<figure class="scr"><figcaption><b>C2 今天累了</b><span>按下"累了"后全部 L0，顶部横幅可恢复渐隐，滑杆变灰</span></figcaption><div class="phone">
+
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FAF8F3; position: relative; overflow: hidden; font-family: 'Noto Sans SC', system-ui, sans-serif; color: #1E2228; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 12px 0 4px; flex-shrink: 0">
+<button aria-label="返回" style="width: 44px; height: 44px; border: 0; background: none; display: flex; align-items: center; justify-content: center; color: #1E2228"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></button>
+<div style="font-size: 16px; font-weight: 500; flex: 1; white-space: nowrap">第 6 章　堆与优先队列</div>
+</div><div style="padding: 4px 16px 0; flex-shrink: 0">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid #CFC9BC; border-radius: 20px; overflow: hidden; height: 38px">
+<button style="border: 0; background: transparent; font-size: 14px; color: #1E2228">原文</button>
+<button style="border: 0; background: transparent; font-size: 14px; color: #1E2228; border-left: 1px solid #CFC9BC">对照</button>
+<button style="border: 0; border-left: 1px solid #CFC9BC; background: #DCE6F2; color: #14365F; font-size: 14px; font-weight: 600">渐隐</button>
+</div>
+</div><div style="margin: 10px 16px 0; padding: 4px 4px 4px 14px; border-radius: 10px; background: #E6ECF4; display: flex; align-items: center; gap: 8px">
+<span style="color: #14365F"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg></span>
+<span style="font-size: 13px; color: #14365F; flex: 1">今天累了：所有段落都显示全译</span>
+<button style="height: 40px; padding: 0 10px; border: 0; background: none; color: #1D4E89; font-size: 13.5px; font-weight: 600">恢复渐隐</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 22px; padding: 14px 28px 0 20px">
+<div style="font-family: 'Source Serif 4', Georgia, serif; font-size: 21px; font-weight: 600">6.2　Binary Heaps</div>
+<div style=""><p style="font-size: 15.5px; line-height: 1.75; color: #1E2228; margin: 0">定义 6.1　二叉堆是一棵完全二叉树，其中每个结点的键都不大于其子结点的键。</p></div>
+<div style=""><p style="font-size: 15.5px; line-height: 1.75; color: #1E2228; margin: 0">因为这棵树是完全的，它可以放进数组：下标 i 的子结点在 2i + 1 和 2i + 2，所以不需要指针。</p></div>
+<div style=""><p style="font-size: 15.5px; line-height: 1.75; color: #1E2228; margin: 0">插入一个键时，先把它放到数组末尾，再让它上滤，直到恢复堆序。</p></div>
+<div style=""><p style="font-size: 15.5px; line-height: 1.75; color: #1E2228; margin: 0">每次交换只要常数时间，而树高是对数级的，所以插入的运行时间是 O(log n)。</p></div>
+<div style=""><p style="font-size: 15.5px; line-height: 1.75; color: #1E2228; margin: 0">删除最小值的过程正好相反：把最后一个键移到根，再让它下滤。</p></div>
+</div><div aria-hidden="true" style="position: absolute; right: 6px; top: 116px; bottom: 96px; width: 8px; display: flex; flex-direction: column; gap: 4px">
+<div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div>
+<div style="position: absolute; left: -3px; right: -3px; top: 52px; height: 72px; border: 1.5px solid #1E2228; border-radius: 3px"></div>
+</div><div style="position: absolute; left: 0; right: 0; bottom: 0; height: 88px; background: #FFFFFF; border-top: 1px solid #E4E0D6; padding: 10px 14px 0 18px; box-sizing: border-box; display: flex; gap: 12px; align-items: flex-start">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 6px; opacity: 0.55;">
+<div style="font-size: 11.5px; color: #5B6270">阅读密度</div>
+<div aria-label="阅读密度" style="position: relative; height: 20px">
+<div style="position: absolute; left: 10%; right: 10%; top: 9px; height: 2px; background: #C9CDD3"></div>
+<div style="position: absolute; left: calc(10% - 10px); top: 0; width: 20px; height: 20px; border-radius: 50%; background: #9AA0AA; box-shadow: 0 1px 3px rgba(0,0,0,0.25)"></div>
+</div>
+<div style="display: flex"><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">自动</span><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">L0</span><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">L1</span><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">L2</span><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">L3</span></div>
+</div>
+<button aria-label="今天累了" aria-pressed="true" style="width: 52px; height: 52px; border-radius: 26px; border: 1px solid #1D4E89; background: #1D4E89; color: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 10px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg><span>累了</span></button>
+</div>
+</div>
+</div></figure>
+<figure class="scr"><figcaption><b>C3 长按全译</b><span>长按段落，段落下方弹出全文译文浮层，带 AI 生成标识</span></figcaption><div class="phone">
+
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FAF8F3; position: relative; overflow: hidden; font-family: 'Noto Sans SC', system-ui, sans-serif; color: #1E2228; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 12px 0 4px; flex-shrink: 0">
+<button aria-label="返回" style="width: 44px; height: 44px; border: 0; background: none; display: flex; align-items: center; justify-content: center; color: #1E2228"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></button>
+<div style="font-size: 16px; font-weight: 500; flex: 1; white-space: nowrap">第 6 章　堆与优先队列</div>
+</div><div style="padding: 4px 16px 0; flex-shrink: 0">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid #CFC9BC; border-radius: 20px; overflow: hidden; height: 38px">
+<button style="border: 0; background: transparent; font-size: 14px; color: #1E2228">原文</button>
+<button style="border: 0; background: transparent; font-size: 14px; color: #1E2228; border-left: 1px solid #CFC9BC">对照</button>
+<button style="border: 0; border-left: 1px solid #CFC9BC; background: #DCE6F2; color: #14365F; font-size: 14px; font-weight: 600">渐隐</button>
+</div>
+</div><div style="padding: 10px 28px 0 20px; font-size: 12px; color: #5B6270">这一屏 4 段里 2 段读原文</div>
+<div style="display: flex; flex-direction: column; gap: 22px; padding: 12px 28px 0 20px">
+<div style=""><p style="font-size: 15.5px; line-height: 1.75; color: #1E2228; margin: 0">因为这棵树是完全的，它可以放进数组：下标 i 的子结点在 2i + 1 和 2i + 2，所以不需要指针。</p></div>
+<div style=""><p style="font-family: 'Source Serif 4', Georgia, serif; font-size: 16.5px; line-height: 2.15; color: #1E2228; margin: 0">To insert a key, we put it at the end of the array and let it <ruby>sift up<rt>上滤</rt></ruby> until <ruby>heap order<rt>堆序</rt></ruby> is restored.</p></div>
+<div style="background: #EEF3F9; border-radius: 10px; padding: 8px 10px; margin: -8px -10px;"><p style="font-family: 'Source Serif 4', Georgia, serif; font-size: 16.5px; line-height: 1.6; color: #1E2228; margin: 0">Each swap takes constant time and the tree has logarithmic height, so insertion runs in <i>O</i>(log <i>n</i>) time.</p></div>
+<div style="opacity: 0.45"><div style=""><p style="font-family: 'Source Serif 4', Georgia, serif; font-size: 16.5px; line-height: 2.15; color: #1E2228; margin: 0">Removing the minimum works the other way: the last key moves to the root and <ruby>sifts down<rt>下滤</rt></ruby>.</p></div></div>
+</div><div aria-hidden="true" style="position: absolute; right: 6px; top: 116px; bottom: 96px; width: 8px; display: flex; flex-direction: column; gap: 4px">
+<div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #4F79AD"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #4F79AD"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #4F79AD"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #1D4E89"></div><div style="height: 14px; border-radius: 2px; background: #4F79AD"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #4F79AD"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #4F79AD"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #9DB4D2"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div><div style="height: 14px; border-radius: 2px; background: #DCE3EC"></div>
+<div style="position: absolute; left: -3px; right: -3px; top: 70px; height: 72px; border: 1.5px solid #1E2228; border-radius: 3px"></div>
+</div><div style="position: absolute; left: 14px; right: 22px; top: 452px; background: #FFFFFF; border-radius: 14px; box-shadow: 0 8px 28px rgba(20,24,30,0.22); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<div aria-hidden="true" style="position: absolute; top: -7px; left: 48px; width: 14px; height: 14px; background: #FFFFFF; transform: rotate(45deg)"></div>
+<div style="display: flex; align-items: center; gap: 6px"><span style="font-size: 14px; font-weight: 700">整段全译</span><span style="flex: 1"></span><span style="font-size: 11px; line-height: 16px; padding: 1px 6px; border-radius: 4px; background: #E6ECF4; color: #14365F">AI 生成</span></div>
+<p style="font-size: 15.5px; line-height: 1.75; color: #1E2228; margin: 0; font-size: 16px">每次交换只要常数时间，而树高是对数级的，所以插入的运行时间是 O(log n)。</p>
+<div style="font-size: 12px; color: #5B6270">[模型 ID] · translate.v1</div>
+<div style="display: flex; gap: 8px">
+<button style="flex: 1; height: 40px; border: 1px solid #CFC9BC; border-radius: 20px; background: #FFFFFF; font-size: 13.5px; color: #1E2228">看术语卡</button>
+<button style="flex: 1; height: 40px; border: 0; border-radius: 20px; background: #E6ECF4; font-size: 13.5px; color: #14365F; font-weight: 500">收起</button>
+</div>
+</div><div style="position: absolute; left: 0; right: 0; bottom: 0; height: 88px; background: #FFFFFF; border-top: 1px solid #E4E0D6; padding: 10px 14px 0 18px; box-sizing: border-box; display: flex; gap: 12px; align-items: flex-start">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 6px; ">
+<div style="font-size: 11.5px; color: #5B6270">阅读密度</div>
+<div aria-label="阅读密度" style="position: relative; height: 20px">
+<div style="position: absolute; left: 10%; right: 10%; top: 9px; height: 2px; background: #9DB4D2"></div>
+<div style="position: absolute; left: calc(10% - 10px); top: 0; width: 20px; height: 20px; border-radius: 50%; background: #1D4E89; box-shadow: 0 1px 3px rgba(0,0,0,0.25)"></div>
+</div>
+<div style="display: flex"><span style="flex: 1; text-align: center; font-size: 11.5px; color: #1E2228; font-weight: 600;">自动</span><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">L0</span><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">L1</span><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">L2</span><span style="flex: 1; text-align: center; font-size: 11.5px; color: #5B6270; ">L3</span></div>
+</div>
+<button aria-label="今天累了" aria-pressed="false" style="width: 52px; height: 52px; border-radius: 26px; border: 1px solid #CFC9BC; background: #FFFFFF; color: #1E2228; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 10px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg><span>累了</span></button>
+</div>
+</div>
+</div></figure>
+</div>
+<div class="detail">
+
+<div style="width: 880px; box-sizing: border-box; background: #FAF8F3; padding: 48px 52px 56px; font-family: 'Noto Sans SC', system-ui, sans-serif; color: #1E2228; display: flex; flex-direction: column; gap: 36px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; font-weight: 600; color: #1D4E89">渡语 · T-18 · C 版</div>
+<h1 style="margin: 0; font-size: 34px; font-weight: 700; line-height: 1.25">C 版细节：注音式渐隐</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228; color: #5B6270">层级规则都照仓库 27d5470：glossary、data-model.md 第 4 节、计划书 K4。工时是我按现在的代码估的，不是仓库里的数字。</p>
+</div>
+
+<section style="display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #1E2228">1　同一段在四个层级下的样子</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">C 不给每段贴标签，段落本身就是层级。下面是同一段插入操作的说明。</p>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+<div style="background: #FFFFFF; border: 1px solid #E4E0D6; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-size: 15px; font-weight: 700">L0 全译</span><span style="font-size: 13px; line-height: 1.6; color: #5B6270">其他情况；今天累了时一律 L0</span></div>
+<p style="font-size: 16px; line-height: 1.75; margin: 0">插入一个键时，先把它放到数组末尾，再让它上滤，直到恢复堆序。</p><div><span style="font-size: 11px; line-height: 16px; padding: 1px 6px; border-radius: 4px; background: #E6ECF4; color: #14365F">AI 生成</span></div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #E4E0D6; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-size: 15px; font-weight: 700">L1 保留术语</span><span style="font-size: 13px; line-height: 1.6; color: #5B6270">未掌握术语较多，但句子不复杂</span></div>
+<p style="font-size: 16px; line-height: 1.75; margin: 0">插入一个 <span style="font-family: 'Source Serif 4', Georgia, serif; border-bottom: 1px dotted #1D4E89">key</span> 时，先把它放到 <span style="font-family: 'Source Serif 4', Georgia, serif; border-bottom: 1px dotted #1D4E89">array</span> 末尾，再让它 <span style="font-family: 'Source Serif 4', Georgia, serif; border-bottom: 1px dotted #1D4E89">sift up</span>，直到恢复 <span style="font-family: 'Source Serif 4', Georgia, serif; border-bottom: 1px dotted #1D4E89">heap order</span>。</p><div style="display: flex; gap: 8px; align-items: center"><span style="font-size: 11px; line-height: 16px; padding: 1px 6px; border-radius: 4px; background: #E6ECF4; color: #14365F">AI 生成</span><span style="font-size: 13px; line-height: 1.6; color: #5B6270">虚线词可点开术语卡</span></div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #E4E0D6; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-size: 15px; font-weight: 700">L2 原文加注</span><span style="font-size: 13px; line-height: 1.6; color: #5B6270">未掌握术语不超过 2 个</span></div>
+<p style="font-family: 'Source Serif 4', Georgia, serif; font-size: 17px; line-height: 2.2; margin: 0">To insert a key, we put it at the end of the array and let it <ruby>sift up<rt>上滤</rt></ruby> until <ruby>heap order<rt>堆序</rt></ruby> is restored.</p><div style="font-size: 13px; line-height: 1.6; color: #5B6270">只给没掌握的术语注音，注在词的正上方</div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #E4E0D6; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-size: 15px; font-weight: 700">L3 纯原文</span><span style="font-size: 13px; line-height: 1.6; color: #5B6270">没有未掌握术语，句子也不复杂</span></div>
+<p style="font-family: 'Source Serif 4', Georgia, serif; font-size: 17px; line-height: 1.6; margin: 0">To insert a key, we put it at the end of the array and let it sift up until heap order is restored.</p><div style="font-size: 13px; line-height: 1.6; color: #5B6270">没有任何标记，长按随时能看全译</div>
+</div>
+</div>
+<p style="font-size: 13px; line-height: 1.6; color: #5B6270; margin: 0">自动模式下，定义、定理段最多到 L1，本课前 3 次阅读也最多到 L1。手动选的层级对所有段落都生效，包括定义段。</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #1E2228">2　右侧层级条</h2>
+<div aria-hidden="true" style="display: flex; gap: 3px; position: relative; padding: 6px 0"><div style="flex: 1; height: 22px; border-radius: 3px; background: #1D4E89"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #4F79AD"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #1D4E89"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #9DB4D2"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #4F79AD"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #1D4E89"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #9DB4D2"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #DCE3EC"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #4F79AD"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #9DB4D2"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #DCE3EC"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #DCE3EC"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #9DB4D2"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #1D4E89"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #4F79AD"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #9DB4D2"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #DCE3EC"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #9DB4D2"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #4F79AD"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #9DB4D2"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #DCE3EC"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: #DCE3EC"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: repeating-linear-gradient(45deg, #E4E0D6 0 3px, #F3F0E9 3px 6px)"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: repeating-linear-gradient(45deg, #E4E0D6 0 3px, #F3F0E9 3px 6px)"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: repeating-linear-gradient(45deg, #E4E0D6 0 3px, #F3F0E9 3px 6px)"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: repeating-linear-gradient(45deg, #E4E0D6 0 3px, #F3F0E9 3px 6px)"></div><div style="flex: 1; height: 22px; border-radius: 3px; background: repeating-linear-gradient(45deg, #E4E0D6 0 3px, #F3F0E9 3px 6px)"></div>
+<div style="position: absolute; top: 2px; bottom: 2px; left: calc(14.8% - 2px); width: calc(14.8% + 1px); border: 2px solid #1E2228; border-radius: 4px"></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 16px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.6; color: #5B6270"><span style="width: 14px; height: 14px; border-radius: 3px; background: #1D4E89"></span>L0</span><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.6; color: #5B6270"><span style="width: 14px; height: 14px; border-radius: 3px; background: #4F79AD"></span>L1</span><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.6; color: #5B6270"><span style="width: 14px; height: 14px; border-radius: 3px; background: #9DB4D2"></span>L2</span><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.6; color: #5B6270"><span style="width: 14px; height: 14px; border-radius: 3px; background: #DCE3EC"></span>L3</span><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.6; color: #5B6270"><span style="width: 14px; height: 14px; border-radius: 3px; background: repeating-linear-gradient(45deg, #E4E0D6 0 3px, #F3F0E9 3px 6px)"></span>还没分析术语</span></div>
+<ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px"><li style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">一格是本章一段，颜色越深翻译越多，框住的是当前屏幕。手机上它竖着贴在屏幕右边，宽 8 px。</li><li style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">顶部那行“这一屏 4 段里 2 段读原文”数的是 L2、L3 段，和层级条一起说明“不是没翻译，是你已经不需要了”。</li><li style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">还没做完术语分析的段落算不出层级，画成斜纹格。</li><li style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">能不能点它跳转：草图里没做，T-18 也不要求，可以以后再加。</li></ul>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #1E2228">3　密度滑杆和“今天累了”</h2>
+<ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px"><li style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">底栏常驻，高 88 px。滑杆分 5 档：自动、L0、L1、L2、L3，对应 Density.Auto 和 Manual(L0–L3)。</li><li style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">滑到 L2、L3 后定义段也跟着变，这是规则要求的；自动档在前 3 次阅读里最多到 L1，可以在滑杆下面用一行小字提醒。</li><li style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">右边的月亮按钮就是“今天累了”：按下后所有段落变 L0，滑杆变灰，顶部出现“恢复渐隐”。</li><li style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">恢复时要回到原来那一档。data-model 里“累了”本身是 Density 的一个值，所以要另外记住累之前的档位。</li></ul>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #1E2228">4　长按浮层</h2>
+<ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px"><li style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">长按任一段，这段变浅蓝底，正下方弹出白色浮层：整段全译、AI 生成标识、看术语卡、收起。</li><li style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">版面不动，所以不会把阅读位置挤走；靠近屏幕底部时浮层改到段落上方。</li><li style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">滚动或点浮层外面就收起。浮层会盖住下一段，这是它的代价。</li><li style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">计划书 K4 把“长按看全译”算作对掌握度的中等负向信号，但按行为调整掌握度不在 Beta 0.1 里，这次只显示。</li></ul>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #1E2228">5　做 C 要多花的功夫</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228">T-18 在 issues 表里估 8 h。C 的 L0、L1、L3 渲染和 A 一样，多出来的是下面四块，合计我估再加 5.5 到 6.5 h。</p>
+<div style="background: #FFFFFF; border: 1px solid #E4E0D6; border-radius: 14px; padding: 14px 18px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-size: 15px; font-weight: 700; flex: 1">注音（L2）</span><span style="font-size: 13px; font-weight: 600; color: #14365F; background: #E6ECF4; padding: 2px 8px; border-radius: 10px">+2–3 h</span></div>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228; font-size: 14px">Compose 没有现成的 ruby。思路是正常 Text 加大行距，用 onTextLayout 拿到术语那几个字的位置，再在 drawBehind 里把注释画在上方。</p>
+<p style="font-size: 13px; line-height: 1.6; color: #5B6270; margin: 0">风险：注释比单词宽时会压到邻词；术语跨行要拆开画；画上去的字读屏读不到，要在 semantics 里补。</p>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #E4E0D6; border-radius: 14px; padding: 14px 18px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-size: 15px; font-weight: 700; flex: 1">右侧层级条</span><span style="font-size: 13px; font-weight: 600; color: #14365F; background: #E6ECF4; padding: 2px 8px; border-radius: 10px">+1.5 h</span></div>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228; font-size: 14px">整章每段先算一次 decideFadeLevel，视口框从 LazyColumn 的 layoutInfo 来。</p>
+<p style="font-size: 13px; line-height: 1.6; color: #5B6270; margin: 0">风险：FadeInput 需要未掌握术语数，没分析完的段落只能显示斜纹。</p>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #E4E0D6; border-radius: 14px; padding: 14px 18px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-size: 15px; font-weight: 700; flex: 1">密度滑杆和累了</span><span style="font-size: 13px; font-weight: 600; color: #14365F; background: #E6ECF4; padding: 2px 8px; border-radius: 10px">+1 h</span></div>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228; font-size: 14px">Material3 Slider 设 steps = 3 就是 5 档；另存累之前的档位。</p>
+<p style="font-size: 13px; line-height: 1.6; color: #5B6270; margin: 0">风险：“累了”要不要跨天保持，规格没写，需要你定。</p>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #E4E0D6; border-radius: 14px; padding: 14px 18px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-size: 15px; font-weight: 700; flex: 1">长按浮层</span><span style="font-size: 13px; font-weight: 600; color: #14365F; background: #E6ECF4; padding: 2px 8px; border-radius: 10px">+1 h</span></div>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228; font-size: 14px">Popup 加段落坐标，靠底部时翻到上方，滚动时收起。</p>
+<p style="font-size: 13px; line-height: 1.6; color: #5B6270; margin: 0">风险：和段落里术语的点击、文字选择抢手势，要试一下长按和点击会不会冲突。</p>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px; background: #E6ECF4; border-radius: 16px; padding: 20px 22px">
+<h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #1E2228; font-size: 19px; color: #14365F">我建议的做法</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2228; color: #14365F">A 和 C 共用逐段替换的渲染。可以先按 A 的结构过 T-18 的验收（四层各一张截图、长按全译、累了、手动密度、切模式后视口不变），再把 C 的注音、层级条、滑杆、浮层一块块换上去。这样第 4 周时间不够时，至少 A 能交。</p>
+</section>
+</div>
+</div>
+</body></html>
