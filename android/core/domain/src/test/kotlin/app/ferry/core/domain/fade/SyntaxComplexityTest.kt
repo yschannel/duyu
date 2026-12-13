@@ -102,7 +102,7 @@ class SyntaxComplexityTest {
     @Test
     fun `Unicode 空白与普通空格等价`() {
         val texts = listOf(thirtyWords, "We push the node. We pop it; then we stop.")
-        val separators = listOf(' ', ' ', ' ', ' ', '　', ' ', '\t', '\n')
+        val separators = listOf('\u00A0', '\u202F', '\u2007', '\u2009', '\u3000', '\u2028', '\t', '\n')
         texts.forEach { text ->
             separators.forEach { sep ->
                 val replaced = text.replace(' ', sep)
@@ -132,6 +132,50 @@ class SyntaxComplexityTest {
         cases.forEach { (token, isWord) ->
             val expected = if (isWord) 0.6f * (1f / 20f) else 0f
             assertEquals(token, expected, syntaxComplexity("$baseWords $token"), 1e-4f)
+        }
+    }
+
+    /** Codex 第 2 轮复现句：27 词，0.51，紧挨"复杂"阈值上方；少算一个词就掉到阈值下。 */
+    private val nearThreshold = "The algorithm visits every node in the graph exactly once and records " +
+        "the distance from the source vertex to each node in the resulting minimum spanning tree."
+
+    /**
+     * Codex 第 2 轮 P1：正文排版标点（破折号、省略号、各国引号、括号、脚注符号）包在任何一个词外面，都不能让这个词消失。
+     * 逐个位置、逐种包法检查，与原句分数完全相等。
+     */
+    @Test
+    fun `正文排版标点包住任意一个词都不改变分数`() {
+        val wrappers = listOf(
+            "" to "—", "" to "–", "" to "―", "" to "…", "—" to "", "…" to "",
+            "「" to "」", "『" to "』", "“" to "”", "‘" to "’", "„" to "“", "«" to "»", "‹" to "›",
+            "\"" to "\"", "'" to "'", "(" to ")", "[" to "]", "{" to "}", "（" to "）", "【" to "】",
+            "" to "†", "" to "‡", "" to "§", "" to "¶", "•" to "",
+            "" to ":", "" to ",", "" to "，", "¿" to "", "¡" to "",
+            "" to "-", "" to "\u2010" // 悬挂连字符：pre- and post-order
+        )
+        // 不放句末标点（. ! ? ;）：它们后跟空白本来就断句，会改变句数
+        val base = syntaxComplexity(nearThreshold)
+        assertTrue(base >= COMPLEX_SYNTAX_THRESHOLD)
+        val words = nearThreshold.removeSuffix(".").split(" ")
+        wrappers.forEach { (open, close) ->
+            words.indices.forEach { i ->
+                val text = words.mapIndexed { j, w -> if (j == i) "$open$w$close" else w }.joinToString(" ") + "."
+                assertEquals(text, base, syntaxComplexity(text), 0f)
+            }
+        }
+    }
+
+    /** 不带空格的破折号、省略号连着两个词（tree—the、node…and）时，与中间是空格等价。 */
+    @Test
+    fun `破折号和省略号连接的两个词分别计数`() {
+        val base = syntaxComplexity(nearThreshold)
+        listOf("—", "–", "―", "\u2012", "…").forEach { sep ->
+            assertEquals(sep, base, syntaxComplexity(nearThreshold.replace("graph exactly", "graph${sep}exactly")), 0f)
+        }
+        // 连字符（含 U+2010、U+2011）仍是复合词内部的连接符：minimum-spanning 算一个词，27 → 26 词
+        listOf("-", "\u2010", "\u2011").forEach { joiner ->
+            val joined = nearThreshold.replace("minimum spanning", "minimum${joiner}spanning")
+            assertEquals("U+%04X".format(joiner[0].code), 0.6f * (16f / 20f), syntaxComplexity(joined), 1e-4f)
         }
     }
 

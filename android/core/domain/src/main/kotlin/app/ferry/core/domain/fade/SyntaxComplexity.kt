@@ -20,13 +20,28 @@ private const val SPACE = "[\\s\\p{Z}]+"
 
 /** 句末标点（含分号）后跟空白就断句；代码里 `i<n;i++` 这类不跟空白的分号不断。 */
 private val SENTENCE_BREAK = Regex("(?<=[.!?;])$SPACE")
-private val WHITESPACE = Regex(SPACE)
+
+/** 分词：空白之外，破折号（U+2012–U+2015）和省略号也把两个词分开（tree—the、node…and）。 */
+private val WORD_BREAK = Regex("[\\s\\p{Z}\\u2012-\\u2015\\u2026]+")
 
 /**
- * 只从 token 两端剥掉这些标点；数学符号（`\`、`^`、`$`、`=`、`_`…）不剥，留在 token 里让它不算词，
- * 否则 `\pi` 会剥成 pi 被当成一句来稀释分数（Codex 第 1 轮 P1-1）。
+ * token 两端剥掉的是 Unicode 标点类别（破折号、括号、各国引号、省略号、†、§ 等）里的字符，
+ * 按类别判断而不是列清单：第 2 轮查出清单漏了 —、…、「」，同类问题连续两轮，改为根因处理。
+ * 例外 [MATH_MARKS]：它们也属标点类别，但在 token 边上表示公式或代码（`\pi`、`_i`、`#include`），不剥，
+ * 让这个 token 不算词（Codex 第 1 轮 P1-1）。`$`、`^`、`=`、`+` 属符号类别，本来就不剥。
  */
-private const val EDGE_PUNCTUATION = ".,;:!?\"'()[]{}“”‘’«»"
+private val EDGE_PUNCTUATION_CATEGORIES = setOf(
+    CharCategory.DASH_PUNCTUATION,
+    CharCategory.START_PUNCTUATION,
+    CharCategory.END_PUNCTUATION,
+    CharCategory.INITIAL_QUOTE_PUNCTUATION,
+    CharCategory.FINAL_QUOTE_PUNCTUATION,
+    CharCategory.OTHER_PUNCTUATION,
+    CharCategory.CONNECTOR_PUNCTUATION
+)
+private const val MATH_MARKS = "\\_/#&@"
+
+private fun isEdgePunctuation(c: Char): Boolean = c.category in EDGE_PUNCTUATION_CATEGORIES && c !in MATH_MARKS
 
 /** 小写紧跟大写的是驼峰变量名（heapSize），不算词。 */
 private val CAMEL_CASE = Regex("\\p{Ll}\\p{Lu}")
@@ -61,8 +76,8 @@ fun syntaxComplexity(text: String): Float {
 private class SentenceStats(val words: Int, val markers: Int)
 
 private fun sentenceStats(piece: String): SentenceStats? {
-    val words = piece.split(WHITESPACE)
-        .map { token -> token.trim { it in EDGE_PUNCTUATION } }
+    val words = piece.split(WORD_BREAK)
+        .map { token -> token.trim(::isEdgePunctuation) }
         .filter(::isWord)
     if (words.isEmpty()) return null
     val clauseWords = words.count { it.lowercase() in CLAUSE_WORDS }
@@ -71,11 +86,12 @@ private fun sentenceStats(piece: String): SentenceStats? {
 }
 
 /**
- * 词：由撇号或连字符连起来的若干段字母，每段非空，且至少有一段 ≥ 2 个字母（X-ray、O'Brien 算词；
- * x、x-y 这类单字母变量不算）。不用正则：重复分组在超长 token 上会递归回溯栈溢出（Codex 第 1 轮后续 3）。
+ * 词：由撇号或连字符（-、U+2010、U+2011）连起来的若干段字母，每段非空，且至少有一段 ≥ 2 个字母
+ * （X-ray、O'Brien 算词；x、x-y 这类单字母变量不算）。
+ * 不用正则：重复分组在超长 token 上会递归回溯栈溢出（Codex 第 1 轮后续 3）。
  */
 private fun isWord(token: String): Boolean {
-    val parts = token.split('\'', '’', '-')
+    val parts = token.split('\'', '’', '-', '\u2010', '\u2011')
     val lettersOnly = parts.all { part -> part.isNotEmpty() && part.all(Char::isLetter) }
     return lettersOnly &&
         parts.any { it.length >= 2 } &&
