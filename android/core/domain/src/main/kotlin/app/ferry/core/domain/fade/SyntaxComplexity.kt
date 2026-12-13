@@ -56,11 +56,38 @@ private val CLAUSE_WORDS = setOf(
 )
 
 /**
+ * 英文常用虚词（含 [CLAUSE_WORDS]）。正文句子几乎都有，公式片段几乎没有：多字母变量（AB、Δx、FF）
+ * 能冒充单词，却不会凭空带出虚词（Codex 第 3 轮，本人 12/13 选方案 A）。
+ */
+private val FUNCTION_WORDS = CLAUSE_WORDS + setOf(
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being", "of", "to", "in", "on", "at", "by",
+    "for", "with", "from", "as", "and", "or", "but", "not", "no", "it", "its", "this", "these", "those",
+    "we", "you", "they", "he", "she", "i", "our", "their", "has", "have", "had", "do", "does", "can",
+    "may", "must", "will", "would", "should", "there", "each", "every", "all", "any", "then", "so", "than",
+    "into", "such"
+)
+
+/** 撇号形式的导数、二阶导数等（′ ″ ‴ ⁗），属 Po 类，单看类别判不出是数学记号。 */
+private const val PRIMES = "′″‴⁗"
+
+/** 数学记号：Sm 类（= + − < ≤ → ∑ …）、^、$、撇号、数字、[MATH_MARKS]。 */
+private fun isMathSign(c: Char): Boolean =
+    c.category == CharCategory.MATH_SYMBOL || c in "^$" || c in PRIMES || c.isDigit() || c in MATH_MARKS
+
+/**
+ * 公式片段：含数学记号、且一个英文虚词都没有（Δx′ = 0.、0–FF.、AB + BC = AD.）。它不算一句，词和从句标记都不计，
+ * 否则会把每句平均词数拉低（Codex 第 1、3 轮）。误判只会落在没有虚词的短句上（See Figure 3.），
+ * 丢掉短句只会让平均句长变长、多给翻译。已知局限：含虚词的公式片段（AB is n = 2.）仍算一句。
+ */
+private fun isFormulaFragment(piece: String, tokens: List<String>): Boolean =
+    piece.any(::isMathSign) && tokens.none { it.lowercase() in FUNCTION_WORDS }
+
+/**
  * 句法复杂度启发式（data-model.md 第 4 节"句长 + 从句标记"，公式与阈值本人 12/13 确认），返回 0..1：
  * 0.6 × clamp((每句平均词数 − 10) / 20) + 0.4 × clamp(每句平均从句标记数 / 3)。
  * 从句标记是 [CLAUSE_WORDS] 里的词（不分大小写），以及句末的分号。
  * 公式和变量名不计数：含数字或数学符号的 token、单个字母（含 x-y）、驼峰写法、常见数学函数名都不算词；
- * 没有词的片段不算一句，所以只有公式的段落得 0。
+ * 没有词的片段和公式片段（见 [isFormulaFragment]）不算一句，所以只有公式的段落得 0。
  */
 fun syntaxComplexity(text: String): Float {
     val sentences = text.split(SENTENCE_BREAK).mapNotNull(::sentenceStats)
@@ -76,9 +103,8 @@ fun syntaxComplexity(text: String): Float {
 private class SentenceStats(val words: Int, val markers: Int)
 
 private fun sentenceStats(piece: String): SentenceStats? {
-    val words = piece.split(WORD_BREAK)
-        .map { token -> token.trim(::isEdgePunctuation) }
-        .filter(::isWord)
+    val tokens = piece.split(WORD_BREAK).map { token -> token.trim(::isEdgePunctuation) }
+    val words = if (isFormulaFragment(piece, tokens)) emptyList() else tokens.filter(::isWord)
     if (words.isEmpty()) return null
     val clauseWords = words.count { it.lowercase() in CLAUSE_WORDS }
     val semicolon = if (piece.trimEnd().endsWith(';')) 1 else 0

@@ -98,6 +98,46 @@ class SyntaxComplexityTest {
         }
     }
 
+    /**
+     * Codex 第 3 轮 P1：多字母变量（AB、Δx、FF）本身就是字母，按 token 判不出来；
+     * 公式片段不管写成什么样，都不能单独成句稀释分数。长句和近阈值句都查。
+     */
+    @Test
+    fun `含多字母变量的公式片段放在段首或段尾都不改变分数`() {
+        val fragments = listOf(
+            "Δx′ = 0.",
+            "AB′ = 2.",
+            "AB″ = 2.",
+            "0–FF.",
+            "AB + BC = AD.",
+            "AB + BC + CD = AD.",
+            "Δx = x′ − x.",
+            "Δx′.", // 只有撇号这一个数学记号
+            "AB″ CD‴.",
+            "\\sum_{i} AB_i ≤ CD.",
+            "Let AB = 2.", // let 不在虚词表：定义式按公式处理，丢掉短句只会多给翻译
+            "See Figure 3." // 含数字、无虚词的短句被当成公式：同样只会多给翻译
+        )
+        listOf(thirtyWords, nearThreshold).forEach { base ->
+            val expected = syntaxComplexity(base)
+            fragments.forEach {
+                assertEquals("段尾 $it", expected, syntaxComplexity("$base $it"), 0f)
+                assertEquals("段首 $it", expected, syntaxComplexity("$it $base"), 0f)
+            }
+        }
+    }
+
+    /** 对照：只要有英文虚词就仍算一句（含数学记号也算）；没有数学记号的短句不受虚词规则影响。 */
+    @Test
+    fun `含虚词或不含数学记号的短句照常算一句`() {
+        val twoWordSentence = 0.6f * ((32f / 2f - 10f) / 20f) // 30 词 + 2 词，平均 16 词
+        listOf("It costs 2.", "AB is 2.", "Proof follows.", "Insertion sorts.").forEach {
+            assertEquals(it, twoWordSentence, syntaxComplexity("$thirtyWords $it"), 1e-4f)
+        }
+        // 已知局限：含虚词的公式片段仍算一句（写在 PR 里）
+        assertEquals(twoWordSentence, syntaxComplexity("$thirtyWords AB is n = 2."), 1e-4f)
+    }
+
     /** Codex 第 1 轮 P1-2：分词和断句对所有 Unicode 空白一视同仁。 */
     @Test
     fun `Unicode 空白与普通空格等价`() {
