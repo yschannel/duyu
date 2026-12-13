@@ -1,13 +1,17 @@
 package app.ferry.course
 
 import android.content.Context
+import android.database.SQLException
 import androidx.room.Room
 import app.ferry.core.database.FerryDatabase
+import app.ferry.core.database.dao.CourseSpaceDao
+import app.ferry.core.database.entity.CourseSpaceEntity
 import app.ferry.core.database.mapping.toEntity
 import app.ferry.core.model.CourseSpace
 import app.ferry.core.model.DocSource
 import app.ferry.core.model.Document
 import app.ferry.core.model.Subject
+import app.ferry.di.CourseModule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -25,22 +29,25 @@ import org.robolectric.RuntimeEnvironment
 class CourseRepositoryTest {
     private lateinit var db: FerryDatabase
     private val context: Context get() = RuntimeEnvironment.getApplication()
-    private val prefs get() = context.getSharedPreferences(CourseRepository.PREFS_NAME, Context.MODE_PRIVATE)
     private var ids = 0
 
     @Before
     fun openDb() {
         db = Room.inMemoryDatabaseBuilder(context, FerryDatabase::class.java).allowMainThreadQueries().build()
-        prefs.edit().clear().commit()
     }
 
     @After
     fun closeDb() = db.close()
 
-    private val flaky by lazy { FlakyPrefs(prefs) }
+    private var flaky = FlakyPrefs()
 
-    private fun repository(newId: () -> String = { "course-${++ids}" }) = CourseRepository(
-        prefs = flaky,
+    /** 磁盘上已经记着 [id]（如上一次运行留下的）。 */
+    private fun remembered(id: String) {
+        flaky = FlakyPrefs(mapOf(CourseRepository.KEY_COURSE_ID to id))
+    }
+
+    private fun repository(newId: () -> String = { "course-${++ids}" }, prefs: FlakyPrefs = flaky) = CourseRepository(
+        prefs = prefs,
         courses = db.courseSpaceDao(),
         documents = db.documentDao(),
         newId = newId,
@@ -99,7 +106,7 @@ class CourseRepositoryTest {
         assertNull(repo.create("数据结构", Subject.CS))
 
         assertEquals(0L, courseCount())
-        assertNull(prefs.getString(CourseRepository.KEY_COURSE_ID, null))
+        assertNull(flaky.getString(CourseRepository.KEY_COURSE_ID, null))
         assertNull(repo.current())
     }
 
@@ -117,25 +124,66 @@ class CourseRepositoryTest {
 
     @Test
     fun failedInsertRestoresThePreviousId() = runTest {
-        val repo = repository(newId = { "legacy" })
-        val legacy = CourseSpace("legacy", "数据结构", Subject.CS, null, emptyList(), 0, createdAt = 1L)
-        db.courseSpaceDao().insert(legacy.toEntity())
-        prefs.edit().putString(CourseRepository.KEY_COURSE_ID, "legacy").commit()
+        // 当前课是 A；新 id 撞上已有的课 B，插入失败。还原必须回到 A（新旧 id 不同，删掉还原这一步就会停在 B）
+        val a = CourseSpace("A", "数据结构", Subject.CS, null, emptyList(), 0, createdAt = 1L)
+        val b = CourseSpace("B", "编译原理", Subject.CS, null, emptyList(), 0, createdAt = 2L)
+        db.courseSpaceDao().insert(a.toEntity())
+        db.courseSpaceDao().insert(b.toEntity())
+        remembered("A")
+        val repo = repository(newId = { "B" })
 
-        // 新 id 撞上已有主键：插入失败
         assertNull(repo.create("操作系统", Subject.OTHER))
 
-        assertEquals(legacy, repo.current())
+        assertEquals(a, repo.current())
+        assertEquals("A", flaky.disk[CourseRepository.KEY_COURSE_ID])
+        assertEquals(2L, courseCount())
+    }
+
+    @Test
+    fun firstCommitFailingLeavesDiskUntouchedAcrossRestart() = runTest {
+        val a = CourseSpace("A", "数据结构", Subject.CS, null, emptyList(), 0, createdAt = 1L)
+        db.courseSpaceDao().insert(a.toEntity())
+        remembered("A")
+        // 记新 id 的第 1 次 commit 失败，改回 A 的第 2 次也失败：内存先后变成新 id、A，磁盘始终是 A
+        flaky.failOn += setOf(1, 2)
+
+        assertNull(repository().create("操作系统", Subject.OTHER))
+
+        assertEquals(a, repository(prefs = flaky.restart()).current())
         assertEquals(1L, courseCount())
+    }
+
+    @Test
+    fun restoreFailingAfterInsertFailureFallsBackToNewCourseAfterRestart() = runTest {
+        // 已知限制（开放多课程时重新核对）：新 id 已落盘、插入失败、改回 A 的 commit 也失败。
+        // 本次运行内存里是 A，照常显示；重启后磁盘上是没有行的新 id，按"有 id 没有行"忘掉它、回到新建课程页。
+        // A 的课程仍在库里，没有被删
+        val a = CourseSpace("A", "数据结构", Subject.CS, null, emptyList(), 0, createdAt = 1L)
+        db.courseSpaceDao().insert(a.toEntity())
+        remembered("A")
+        flaky.failOn += 2
+        val failingInsert = object : CourseSpaceDao by db.courseSpaceDao() {
+            override suspend fun insert(course: CourseSpaceEntity) = throw SQLException("disk full")
+        }
+        val repo = CourseRepository(flaky, failingInsert, db.documentDao(), { "new" }, { 42L }, Dispatchers.Unconfined)
+
+        assertNull(repo.create("操作系统", Subject.OTHER))
+        assertEquals(a, repo.current())
+        assertEquals("new", flaky.disk[CourseRepository.KEY_COURSE_ID])
+
+        val restarted = flaky.restart()
+        assertNull(repository(prefs = restarted).current())
+        assertNull(restarted.disk[CourseRepository.KEY_COURSE_ID])
+        assertNotNull(db.courseSpaceDao().get("A"))
     }
 
     @Test
     fun killedAfterIdCommittedBeforeInsertComesBackToNewCourse() = runTest {
         // id 先落盘、课程还没写入时进程被杀：下次启动是"有 id、没有行"，忘掉 id，回到新建课程页
-        prefs.edit().putString(CourseRepository.KEY_COURSE_ID, "course-1").commit()
+        remembered("course-1")
 
         assertNull(repository().current())
-        assertNull(prefs.getString(CourseRepository.KEY_COURSE_ID, null))
+        assertNull(flaky.getString(CourseRepository.KEY_COURSE_ID, null))
     }
 
     @Test
@@ -143,21 +191,24 @@ class CourseRepositoryTest {
         val legacy = CourseSpace("legacy", "数据结构", Subject.CS, null, emptyList(), 0, createdAt = 1L)
         db.courseSpaceDao().insert(legacy.toEntity())
         db.documentDao().insert(document("d-old", "legacy", importedAt = 5L).toEntity())
-        prefs.edit().putString(CourseRepository.KEY_COURSE_ID, "legacy").commit()
+        // T-15a 的 DefaultCourse 写下的文件名和键，用字面量固定：改了 PREFS_NAME / KEY_COURSE_ID 这条就失败
+        context.getSharedPreferences("ferry_default_course", Context.MODE_PRIVATE)
+            .edit().clear().putString("course_id", "legacy").commit()
 
-        val repo = repository()
+        // 走生产的装配（CourseModule），不经测试替身
+        val repo = CourseModule.courseRepository(context, db)
 
         assertEquals(legacy, repo.current())
         assertEquals(listOf("d-old"), repo.documents("legacy").map { it.id })
-        assertEquals(0, ids)
+        assertEquals(1L, courseCount())
     }
 
     @Test
     fun rememberedIdWithoutRowMeansNoCourseAndIsForgotten() = runTest {
-        prefs.edit().putString(CourseRepository.KEY_COURSE_ID, "gone").commit()
+        remembered("gone")
 
         assertNull(repository().current())
-        assertNull(prefs.getString(CourseRepository.KEY_COURSE_ID, null))
+        assertNull(flaky.getString(CourseRepository.KEY_COURSE_ID, null))
         assertNull(db.courseSpaceDao().get("gone"))
     }
 

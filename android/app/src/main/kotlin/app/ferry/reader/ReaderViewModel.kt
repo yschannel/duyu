@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.ferry.importer.AnalysisOutcome
 import app.ferry.importer.AnalysisProgress
+import app.ferry.term.TermCardLoader
+import app.ferry.term.TermCardSource
+import app.ferry.term.TermCardState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -32,7 +35,8 @@ class ReaderViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val source: ReaderSource,
     private val analysis: DocumentAnalysis = DocumentAnalysis { _, _ -> AnalysisOutcome.Complete },
-    translation: DocumentTranslation = DocumentTranslation { _, _ -> emptyFlow() }
+    translation: DocumentTranslation = DocumentTranslation { _, _ -> emptyFlow() },
+    terms: TermCardSource = TermCardSource { null }
 ) : ViewModel() {
     private val docId: String = checkNotNull(savedStateHandle[ARG_DOC_ID]) { "reader needs $ARG_DOC_ID" }
 
@@ -49,6 +53,7 @@ class ReaderViewModel @Inject constructor(
     private var visible: Set<String> = emptySet()
     private val translations =
         TranslationScheduler(viewModelScope, translation, docId, SLOW_TRANSLATION_MILLIS, ::publish)
+    private val termCards = TermCardLoader(viewModelScope, terms) { card -> _state.update { it.copy(termCard = card) } }
 
     init {
         viewModelScope.launch {
@@ -72,6 +77,22 @@ class ReaderViewModel @Inject constructor(
             requestTranslations()
         }
         ReaderIntent.CancelTranslation -> translations.cancelAll()
+        is ReaderIntent.OpenTerm -> termCards.open(intent.termId, _state.value.title) { base }
+        ReaderIntent.CloseTermCard -> termCards.close()
+        ReaderIntent.JumpToTermSource -> jumpToTermSource()
+    }
+
+    /** 复用切换模式的滚动请求：把原句所在段落放到视口顶部，并以它为新的锚点。 */
+    private fun jumpToTermSource() {
+        val ready = _state.value.termCard as? TermCardState.Ready ?: return
+        val segmentId = ready.card.source?.segmentId ?: return
+        _state.update { s ->
+            s.copy(
+                termCard = null,
+                anchorSegmentId = segmentId,
+                scrollRequest = ScrollRequest(segmentId, (s.scrollRequest?.seq ?: 0) + 1)
+            )
+        }
     }
 
     private fun runAnalysis() {

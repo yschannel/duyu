@@ -3,6 +3,7 @@ package app.ferry.reader
 import app.ferry.core.model.SegmentRole
 import app.ferry.core.model.TermUsage
 import app.ferry.importer.AnalysisFailure
+import app.ferry.term.TermCardState
 
 /** 阅读模式。渐隐模式由 T-18 加入。 */
 enum class ReaderMode { ORIGINAL, BILINGUAL }
@@ -40,16 +41,24 @@ sealed interface ParagraphTranslation {
     }
 }
 
-/** [fingerprint] 是段落当前的 bindingFingerprint；未抽取术语时为 null（data-model.md 第 3 节）。 */
+/** 段落里一处已绑定的术语：[start, end) 是 UTF-16 偏移、左闭右开（与 TermBinding 一致）。 */
+data class TermSpan(val termId: String, val start: Int, val end: Int)
+
+/**
+ * [fingerprint] 是段落当前的 bindingFingerprint；未抽取术语时为 null（data-model.md 第 3 节）。
+ * [page] 是段落所在页（术语卡的阅读出处）；[terms] 是已绑定的术语，界面上高亮、可点。
+ */
 data class ReaderParagraph(
     val segmentId: String,
     val text: String,
     val role: SegmentRole,
     val translation: ParagraphTranslation,
-    val fingerprint: String? = null
+    val fingerprint: String? = null,
+    val page: Int = 0,
+    val terms: List<TermSpan> = emptyList()
 ) {
     override fun toString(): String = "ReaderParagraph(segmentId=$segmentId, text=${redacted(text)}, role=$role, " +
-        "translation=$translation, fingerprint=$fingerprint)"
+        "translation=$translation, fingerprint=$fingerprint, page=$page, terms=${redacted(terms)})"
 }
 
 /** 让界面把 [segmentId] 滚到视口顶部；[seq] 每次递增，同一锚点连续切换两次也会再滚一次。 */
@@ -66,7 +75,9 @@ data class ReaderState(
     /** 打开文档时续跑的术语抽取；null 表示没有在跑、也没有失败（全部已抽取或已跑完）。 */
     val analysis: AnalysisStatus? = null,
     /** 翻译请求等了很久（超过 ReaderViewModel.SLOW_TRANSLATION_MILLIS）：显示等待提示和"取消"。 */
-    val translationSlow: Boolean = false
+    val translationSlow: Boolean = false,
+    /** 打开着的术语卡；null 表示没有打开。 */
+    val termCard: TermCardState? = null
 )
 
 /** 术语抽取的进度、失败原因或已取消（data-model.md 第 6 节第 4 步：打开文档时续跑）。 */
@@ -104,6 +115,14 @@ sealed interface ReaderIntent {
 
     /** 取消进行中的翻译请求；等待中的段落改为"暂时无法翻译"，可以重试。 */
     data object CancelTranslation : ReaderIntent
+
+    /** 点了高亮的术语：弹出术语卡。 */
+    data class OpenTerm(val termId: String) : ReaderIntent
+
+    data object CloseTermCard : ReaderIntent
+
+    /** 点术语卡上的出处：关掉卡片，把原句所在段落滚到视口顶部。 */
+    data object JumpToTermSource : ReaderIntent
 }
 
 /** 测试与 UI 自动化用的节点标签。 */

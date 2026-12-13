@@ -2,6 +2,7 @@ package app.ferry.course
 
 import app.ferry.core.model.CourseSpace
 import app.ferry.core.model.Subject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -59,5 +60,42 @@ class CourseHomeViewModelTest {
         vm.onIntent(CourseHomeIntent.Refresh)
 
         assertEquals(listOf("d-2"), (vm.state.value as CourseHomeState.Ready).documents.map { it.id })
+    }
+
+    /** 每次 current() 挂起在自己的闸门上，按测试指定的顺序放行。 */
+    private class GatedSource : CourseHomeSource {
+        val gates = mutableListOf<CompletableDeferred<CourseSpace?>>()
+
+        override suspend fun current(): CourseSpace? = CompletableDeferred<CourseSpace?>().also { gates += it }.await()
+
+        override suspend fun documents(courseId: String): List<CourseDocument> = emptyList()
+    }
+
+    @Test
+    fun refreshOverlappingInitCancelsItSoAStaleResultCannotWin() {
+        // init 的读取还没回来，onResume 又发了 Refresh；旧读取后回来也不能覆盖新结果
+        val gated = GatedSource()
+        val vm = CourseHomeViewModel(gated)
+        vm.onIntent(CourseHomeIntent.Refresh)
+        assertEquals(2, gated.gates.size)
+
+        gated.gates[1].complete(cs("new", "编译原理"))
+        gated.gates[0].complete(cs("old", "数据结构"))
+
+        assertEquals("new", (vm.state.value as CourseHomeState.Ready).courseId)
+    }
+
+    @Test
+    fun refreshOverlappingInitWinsEvenIfItReturnsFirst() {
+        val gated = GatedSource()
+        val vm = CourseHomeViewModel(gated)
+        assertEquals(CourseHomeState.Loading, vm.state.value)
+        vm.onIntent(CourseHomeIntent.Refresh)
+
+        gated.gates[0].complete(cs("old", "数据结构"))
+        assertEquals(CourseHomeState.Loading, vm.state.value)
+        gated.gates[1].complete(null)
+
+        assertEquals(CourseHomeState.NoCourse, vm.state.value)
     }
 }
