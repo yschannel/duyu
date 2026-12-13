@@ -76,6 +76,19 @@ sealed interface CourseHomeState {
 sealed interface CourseHomeIntent {
     /** 重新读当前课程和文档列表（新建课程后、从阅读页回到前台时）。 */
     data object Refresh : CourseHomeIntent
+
+    /** 系统文件选择器返回了文件；主页还没 Ready 时先暂存，Ready 后再发出 [ImportRequest]。 */
+    data class PdfPicked(val uri: String) : CourseHomeIntent {
+        override fun toString(): String = "PdfPicked(uri=<${uri.length} chars>)"
+    }
+
+    /** 宿主已把 [ImportRequest] 交给导入，清掉暂存。 */
+    data object ImportStarted : CourseHomeIntent
+}
+
+/** 把 [uri] 导入课程 [courseId]。content:// 地址可能带文件名，日志里只给长度。 */
+data class ImportRequest(val uri: String, val courseId: String) {
+    override fun toString(): String = "ImportRequest(uri=<${uri.length} chars>, courseId=$courseId)"
 }
 
 /** 测试与 UI 自动化用的节点标签。 */
