@@ -35,6 +35,13 @@ val fadeClasses = sourceSets.main.get().output.classesDirs.asFileTree.matching {
     include("app/ferry/core/domain/fade/**")
 }
 
+// 插件默认给整个 test 任务挂 JaCoCo agent、插桩全部类；收窄到 fade 包，其余类照常加载（Codex 第 1 轮后续 5）
+tasks.test {
+    extensions.configure<JacocoTaskExtension> {
+        includes = listOf("app.ferry.core.domain.fade.*")
+    }
+}
+
 tasks.jacocoTestReport {
     dependsOn(tasks.test)
     classDirectories.setFrom(fadeClasses)

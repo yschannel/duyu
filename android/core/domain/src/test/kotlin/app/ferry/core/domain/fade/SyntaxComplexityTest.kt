@@ -75,4 +75,71 @@ class SyntaxComplexityTest {
         }
         assertEquals(1f, syntaxComplexity(extreme), 1e-4f)
     }
+
+    /** Codex 第 1 轮 P1-1：只剥外围标点，数学符号（\、^、$ 等）留在 token 里，公式片段不能被算成一句来稀释分数。 */
+    @Test
+    fun `纯公式片段放在段首或段尾都不改变分数（各种记法）`() {
+        val fragments = listOf(
+            "\\pi = 3.14.",
+            "\\alpha + \\beta = \\gamma.",
+            "\$x^2 + y^2 = r^2\$.",
+            "π r² ≈ 3.14.",
+            "(a + b) / 2 = c.",
+            "f: X → Y.",
+            "[\\frac{n}{2}].",
+            "\\log n; \\max(a, b).",
+            "x' = 42!",
+            "T(n) = 2T(n/2) + Θ(n)?"
+        )
+        val base = syntaxComplexity(thirtyWords)
+        fragments.forEach {
+            assertEquals("段尾 $it", base, syntaxComplexity("$thirtyWords $it"), 0f)
+            assertEquals("段首 $it", base, syntaxComplexity("$it $thirtyWords"), 0f)
+        }
+    }
+
+    /** Codex 第 1 轮 P1-2：分词和断句对所有 Unicode 空白一视同仁。 */
+    @Test
+    fun `Unicode 空白与普通空格等价`() {
+        val texts = listOf(thirtyWords, "We push the node. We pop it; then we stop.")
+        val separators = listOf(' ', ' ', ' ', ' ', '　', ' ', '\t', '\n')
+        texts.forEach { text ->
+            separators.forEach { sep ->
+                val replaced = text.replace(' ', sep)
+                assertEquals("U+%04X".format(sep.code), syntaxComplexity(text), syntaxComplexity(replaced), 0f)
+            }
+        }
+    }
+
+    /** 10 个基础词 + 待测 token：算词时 11 词（0.03），不算时 10 词（0）。 */
+    @Test
+    fun `复合词与撇号的口径`() {
+        val cases = listOf(
+            "X-ray" to true, // 有一段 ≥ 2 个字母就算词
+            "O'Brien" to true,
+            "O’Brien" to true,
+            "don't" to true,
+            "naïve" to true,
+            "Straße" to true,
+            "'heap'" to true, // 外围引号剥掉
+            "x-y" to false, // 每段都是单个字母：变量表达式
+            "x'" to false, // 撇号（导数记号）剥掉后剩单个字母
+            "e.g" to false,
+            "n-1" to false,
+            "heapSize" to false
+        )
+        val baseWords = List(10) { "heap" }.joinToString(" ")
+        cases.forEach { (token, isWord) ->
+            val expected = if (isWord) 0.6f * (1f / 20f) else 0f
+            assertEquals(token, expected, syntaxComplexity("$baseWords $token"), 1e-4f)
+        }
+    }
+
+    /** Codex 第 1 轮后续 3：超长 token 不能让正则递归回溯栈溢出。 */
+    @Test
+    fun `超长 token 不崩溃`() {
+        listOf("aa-b".repeat(5000), "aa'".repeat(5000), "a".repeat(100_000), "x_".repeat(50_000)).forEach {
+            assertTrue(syntaxComplexity(it) in 0f..1f)
+        }
+    }
 }
