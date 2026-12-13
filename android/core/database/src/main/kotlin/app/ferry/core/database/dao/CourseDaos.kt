@@ -33,6 +33,10 @@ interface DocumentDao {
             "AND parserVersion = :parserVersion"
     )
     suspend fun findByKey(courseId: String, contentHash: String, parserVersion: Int): DocumentEntity?
+
+    /** 课程主页的文档列表（T-16a，本人 12/13 同意新增）：本课的全部文档，最近导入的在前，同一时刻按 id。 */
+    @Query("SELECT * FROM document WHERE courseId = :courseId ORDER BY importedAt DESC, id")
+    suspend fun getByCourse(courseId: String): List<DocumentEntity>
 }
 
 @Dao

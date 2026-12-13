@@ -2,9 +2,9 @@ package app.ferry.importer
 
 import app.ferry.core.domain.pdf.UnsupportedReason
 
-/** 导入一个选中的文件（content:// 地址）；生产实现见 ContentPdfImport。 */
+/** 把选中的文件（content:// 地址）导入课程 [courseId]；生产实现见 ContentPdfImport。 */
 fun interface ImportPdf {
-    suspend fun import(uri: String): ImportOutcome
+    suspend fun import(uri: String, courseId: String): ImportOutcome
 }
 
 enum class ImportFailure { SCANNED, TOO_MANY_PAGES, ENCRYPTED, UNREADABLE, TOO_LARGE, READ_FAILED }
@@ -22,7 +22,8 @@ sealed interface ImportState {
 }
 
 sealed interface ImportIntent {
-    data class Picked(val uri: String) : ImportIntent
+    /** 在课程主页选中了文件，导入当前课程 [courseId]（T-16a）。 */
+    data class Picked(val uri: String, val courseId: String) : ImportIntent
 
     data object Dismiss : ImportIntent
 

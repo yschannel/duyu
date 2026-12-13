@@ -23,8 +23,8 @@ class ImportViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = ImportViewModel { uri ->
-        picked += uri
+    private fun viewModel() = ImportViewModel { uri, courseId ->
+        picked += "$courseId:$uri"
         result.await()
     }
 
@@ -35,21 +35,21 @@ class ImportViewModelTest {
     fun pickingAFileShowsImportingThenOpensTheDocument() {
         val vm = viewModel()
 
-        vm.onIntent(ImportIntent.Picked("content://a"))
+        vm.onIntent(ImportIntent.Picked("content://a", "c-1"))
         assertEquals(ImportState.Importing, vm.state.value)
 
         result.complete(ImportOutcome.Opened("doc-1", created = true))
         assertEquals(ImportState.Opened("doc-1"), vm.state.value)
-        assertEquals(listOf("content://a"), picked)
+        assertEquals(listOf("c-1:content://a"), picked)
     }
 
     @Test
     fun secondPickWhileImportingIsIgnored() {
         val vm = viewModel()
-        vm.onIntent(ImportIntent.Picked("content://a"))
-        vm.onIntent(ImportIntent.Picked("content://b"))
+        vm.onIntent(ImportIntent.Picked("content://a", "c-1"))
+        vm.onIntent(ImportIntent.Picked("content://b", "c-1"))
 
-        assertEquals(listOf("content://a"), picked)
+        assertEquals(listOf("c-1:content://a"), picked)
     }
 
     @Test
@@ -65,7 +65,7 @@ class ImportViewModelTest {
         for ((outcome, failure) in cases) {
             result = CompletableDeferred(outcome)
             val vm = viewModel()
-            vm.onIntent(ImportIntent.Picked("content://x"))
+            vm.onIntent(ImportIntent.Picked("content://x", "c-1"))
             assertEquals(ImportState.Failed(failure), vm.state.value)
 
             vm.onIntent(ImportIntent.Dismiss)
@@ -77,7 +77,7 @@ class ImportViewModelTest {
     fun openedStateIsConsumedOnce() {
         result = CompletableDeferred(ImportOutcome.Opened("doc-1", created = false))
         val vm = viewModel()
-        vm.onIntent(ImportIntent.Picked("content://a"))
+        vm.onIntent(ImportIntent.Picked("content://a", "c-1"))
 
         vm.onIntent(ImportIntent.Navigated)
         assertEquals(ImportState.Idle, vm.state.value)

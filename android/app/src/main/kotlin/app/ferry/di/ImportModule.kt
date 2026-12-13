@@ -1,13 +1,11 @@
 package app.ferry.di
 
 import android.content.Context
-import app.ferry.R
 import app.ferry.core.database.ExtractionWriter
 import app.ferry.core.database.FerryDatabase
 import app.ferry.core.database.ImportWriter
 import app.ferry.core.network.FerryApiClient
 import app.ferry.importer.ContentPdfImport
-import app.ferry.importer.DefaultCourse
 import app.ferry.importer.DocumentImporter
 import app.ferry.importer.ImportPdf
 import app.ferry.importer.PdfImporter
@@ -23,36 +21,24 @@ import java.util.UUID
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 
-/** 导入管线（T-15a）：导入原文、默认课程、术语抽取续跑。跨表写入只经 core/database 的事务写入类。 */
+/** 导入管线（T-15a）：导入原文、术语抽取续跑；导入到哪门课由课程主页给出（T-16a）。跨表写入只经 core/database 的事务写入类。 */
 @Module
 @InstallIn(SingletonComponent::class)
 object ImportModule {
     private fun newId(): String = UUID.randomUUID().toString()
 
     @Provides
-    @Singleton
-    fun defaultCourse(@ApplicationContext context: Context, db: FerryDatabase): DefaultCourse = DefaultCourse(
-        prefs = context.getSharedPreferences(DefaultCourse.PREFS_NAME, Context.MODE_PRIVATE),
-        courses = db.courseSpaceDao(),
-        name = context.getString(R.string.default_course_name),
-        newId = ::newId,
-        now = System::currentTimeMillis
+    fun importPdf(@ApplicationContext context: Context, db: FerryDatabase): ImportPdf = ContentPdfImport(
+        resolver = context.contentResolver,
+        importer = DocumentImporter(
+            writer = ImportWriter(db),
+            pdf = PdfImporter(PdfTextExtractor(context)),
+            newId = ::newId,
+            now = System::currentTimeMillis,
+            parseDispatcher = Dispatchers.Default
+        ),
+        ioDispatcher = Dispatchers.IO
     )
-
-    @Provides
-    fun importPdf(@ApplicationContext context: Context, db: FerryDatabase, course: DefaultCourse): ImportPdf =
-        ContentPdfImport(
-            resolver = context.contentResolver,
-            course = course,
-            importer = DocumentImporter(
-                writer = ImportWriter(db),
-                pdf = PdfImporter(PdfTextExtractor(context)),
-                newId = ::newId,
-                now = System::currentTimeMillis,
-                parseDispatcher = Dispatchers.Default
-            ),
-            ioDispatcher = Dispatchers.IO
-        )
 
     @Provides
     @Singleton

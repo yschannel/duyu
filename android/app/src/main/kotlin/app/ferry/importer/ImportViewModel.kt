@@ -18,18 +18,18 @@ class ImportViewModel @Inject constructor(private val importPdf: ImportPdf) : Vi
 
     fun onIntent(intent: ImportIntent) {
         when (intent) {
-            is ImportIntent.Picked -> pick(intent.uri)
+            is ImportIntent.Picked -> pick(intent.uri, intent.courseId)
             ImportIntent.Dismiss, ImportIntent.Navigated -> _state.value = ImportState.Idle
         }
     }
 
-    private fun pick(uri: String) {
+    private fun pick(uri: String, courseId: String) {
         var started = false
         _state.update { current ->
             started = current != ImportState.Importing
             if (started) ImportState.Importing else current
         }
         if (!started) return
-        viewModelScope.launch { _state.value = importPdf.import(uri).toState() }
+        viewModelScope.launch { _state.value = importPdf.import(uri, courseId).toState() }
     }
 }
