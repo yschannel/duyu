@@ -5,6 +5,7 @@
     <string name="placeholder_body">读懂外文教材，让翻译随掌握程度逐步退场。\n课程功能即将上线。</string>
     <string name="reader_mode_original">原文</string>
     <string name="reader_mode_bilingual">对照</string>
+    <string name="reader_mode_fade">渐隐</string>
     <string name="reader_loading">正在打开文档…</string>
     <string name="reader_empty">这份文档没有可阅读的段落。</string>
     <string name="reader_analyzing_terms">正在分析术语</string>

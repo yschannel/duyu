@@ -13,6 +13,7 @@ import app.ferry.core.model.DocSource
 import app.ferry.core.model.Document
 import app.ferry.core.model.ExtractedSense
 import app.ferry.core.model.ExtractedTerm
+import app.ferry.core.model.Mastery
 import app.ferry.core.model.Segment
 import app.ferry.core.model.SegmentRole
 import app.ferry.core.model.Subject
@@ -20,6 +21,7 @@ import app.ferry.core.model.SuspectFlag
 import app.ferry.core.model.SuspectKind
 import app.ferry.core.model.TermExtractionBatch
 import app.ferry.core.model.TermOccurrence
+import app.ferry.core.model.TermState
 import app.ferry.core.model.Translation
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -47,7 +49,9 @@ class DaoReaderSourceTest {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), FerryDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        source = DaoReaderSource(db.documentDao(), db.segmentDao(), db.termBindingDao(), db.translationDao())
+        source = with(db) {
+            DaoReaderSource(documentDao(), segmentDao(), termBindingDao(), translationDao(), masteryDao())
+        }
     }
 
     @After
@@ -147,6 +151,48 @@ class DaoReaderSourceTest {
         assertEquals(listOf(TermSpan(termId, 0, 5)), a.terms)
         assertEquals(1, a.page)
         assertEquals(emptyList<TermSpan>(), b.terms)
+    }
+
+    /** 第 7 节第 6 条：段内绑定按 termId 去重后逐个查 MasteryDao；没有记录按 UNSEEN（未掌握）。 */
+    @Test
+    fun unmasteredTermsCountEachTermOnceAndTreatMissingMasteryAsUnseen() = runTest {
+        seed(listOf(segment("a", 0, "heaps heaps"), segment("b", 1, "heaps"), segment("c", 2, "plain")))
+        // a 里同一个术语出现两次：去重后只算一个
+        val term = ExtractedTerm(
+            lemma = "heap",
+            occurrences = listOf(TermOccurrence("a", 0, 5, "heaps"), TermOccurrence("a", 6, 11, "heaps")),
+            senses = listOf(ExtractedSense("ds", "堆", "数据结构", Authority.STANDARD)),
+            chosenSenseIndex = 0,
+            confidence = 0.9f
+        )
+        ExtractionWriter(db).submit(TermExtractionBatch(course, listOf("a", "c"), listOf(term)))
+        val (a, b, c) = source.load(doc)
+        assertEquals(1, a.unmasteredTerms)
+        assertEquals("还没抽取：算不出", null, b.unmasteredTerms)
+        assertEquals(0, c.unmasteredTerms)
+    }
+
+    /** 每个 TermState 单独开一个库：MasteryDao.insert 不覆盖已有记录。FAMILIAR 起算掌握（T-17）。 */
+    @Test
+    fun masteredTermsAreNotCounted() {
+        val expected = mapOf(
+            TermState.UNSEEN to 1,
+            TermState.SEEN to 1,
+            TermState.KNOWN to 1,
+            TermState.FAMILIAR to 0,
+            TermState.USABLE to 0
+        )
+        for ((state, count) in expected) {
+            closeDb()
+            openDb()
+            runTest {
+                seed(listOf(segment("a", 0, "heaps are trees")))
+                extract(listOf("a"), heapIn = listOf("a"))
+                val termId = db.termBindingDao().getBySegment("a").single().termId
+                db.masteryDao().insert(Mastery(termId, state, null, null, null).toEntity())
+                assertEquals("$state", count, source.load(doc).single().unmasteredTerms)
+            }
+        }
     }
 
     @Test

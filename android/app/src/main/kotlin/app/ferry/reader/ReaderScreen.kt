@@ -25,9 +25,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,8 +48,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 private val TOP_PARAGRAPH_MIN_VISIBLE = 24.dp
 
 /**
- * 阅读页：段落按 readingOrder 放在 LazyColumn 里（只组合视口内的段落），顶部切换原文 / 对照。
- * 切换模式时把 [ReaderState.anchorSegmentId] 滚回视口顶部（[ScrollRequest]）。
+ * 阅读页：段落按 readingOrder 放在 LazyColumn 里（只组合视口内的段落），顶部切换原文 / 对照 / 渐隐。
+ * 切换模式时把 [ReaderState.anchorSegmentId] 滚回视口顶部（[ScrollRequest]），滚完回报 [ReaderIntent.ScrollHandled]。
+ * 模式另存一份在 Activity 的保存状态里，进程重建后交还给新的 ViewModel（[ReaderIntent.RestoreMode]）。
  */
 @Composable
 fun ReaderScreen(
@@ -54,6 +59,7 @@ fun ReaderScreen(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
 ) {
+    RestoreModeAfterProcessDeath(state.mode, onIntent)
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box {
             ReaderContent(state, onIntent, listState)
@@ -91,7 +97,8 @@ private fun ReaderHeader(title: String, mode: ReaderMode, onIntent: (ReaderInten
         Text(text = title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
         val options = listOf(
             Triple(ReaderMode.ORIGINAL, R.string.reader_mode_original, ReaderTags.MODE_ORIGINAL),
-            Triple(ReaderMode.BILINGUAL, R.string.reader_mode_bilingual, ReaderTags.MODE_BILINGUAL)
+            Triple(ReaderMode.BILINGUAL, R.string.reader_mode_bilingual, ReaderTags.MODE_BILINGUAL),
+            Triple(ReaderMode.FADE, R.string.reader_mode_fade, ReaderTags.MODE_FADE)
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, (option, label, tag) ->
@@ -126,11 +133,14 @@ private fun ParagraphList(state: ReaderState, onIntent: (ReaderIntent) -> Unit, 
             }
     }
 
-    // 切换模式后段落高度变了：按段落 id 找回锚点，放到视口顶部
+    // 切换模式后段落高度变了：按段落 id 找回锚点，放到视口顶部；滚完回报，ViewModel 消费掉这个请求，
+    // 之后重建组合（如旋转屏幕）不会再把读者拉回切换时的位置
     LaunchedEffect(state.scrollRequest) {
         val request = state.scrollRequest ?: return@LaunchedEffect
         val index = paragraphs.indexOfFirst { it.segmentId == request.segmentId }
         if (index >= 0) listState.scrollToItem(index)
+        val landed = topParagraphIndex(listState.layoutInfo, minVisiblePx)?.let(paragraphs::getOrNull)
+        currentOnIntent(ReaderIntent.ScrollHandled(request, landed?.segmentId))
     }
 
     LazyColumn(
@@ -148,6 +158,20 @@ private fun ParagraphList(state: ReaderState, onIntent: (ReaderIntent) -> Unit, 
             )
         }
     }
+}
+
+/**
+ * 模式存进 Activity 的保存状态（rememberSaveable），不放 SavedStateHandle：后者首次创建时混入启动 Intent 的 extras，
+ * 外部应用能借此设置模式（T-16b 的教训）。旋转时 ViewModel 还在，交还的模式被忽略；进程重建后 ViewModel 是新的，
+ * 采用它。第一次组合时先取出保存的值，再让 SideEffect 跟着当前模式更新。
+ */
+@Composable
+private fun RestoreModeAfterProcessDeath(mode: ReaderMode, onIntent: (ReaderIntent) -> Unit) {
+    var saved by rememberSaveable { mutableStateOf<ReaderMode?>(null) }
+    val restored = remember { saved }
+    val currentOnIntent by rememberUpdatedState(onIntent)
+    LaunchedEffect(Unit) { restored?.let { currentOnIntent(ReaderIntent.RestoreMode(it)) } }
+    SideEffect { saved = mode }
 }
 
 /** 术语卡从底部弹出；点遮罩或返回键关闭。 */

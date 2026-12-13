@@ -3,6 +3,8 @@ package app.ferry.reader
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.ferry.core.domain.fade.Density
+import app.ferry.core.domain.fade.FadeLevel
 import app.ferry.importer.AnalysisOutcome
 import app.ferry.importer.AnalysisProgress
 import app.ferry.term.TermCardLoader
@@ -27,7 +29,8 @@ fun interface DocumentAnalysis {
 /**
  * 阅读页（UDF / MVI）：界面只发 [ReaderIntent]，只读 [state]。
  * 打开文档先读出原文，再续跑术语抽取（data-model.md 第 6 节第 4 步）：每提交一批就重读段落，失败可以重试。
- * 对照模式下按视口请求翻译（data-model.md 第 3 节），由 [TranslationScheduler] 调度；离开页面时
+ * 对照模式下按视口请求翻译（data-model.md 第 3 节），由 [TranslationScheduler] 调度；渐隐模式下只为
+ * 显示译文的段落（L0、L1 的正文段）请求，层级由 [FadeLevels] 调 decideFadeLevel 算出；离开页面时
  * viewModelScope 取消，进行中的请求随之取消（OkHttp 调用也取消，见 core/network 的 CallCancellation）。
  */
 @HiltViewModel
@@ -54,6 +57,8 @@ class ReaderViewModel @Inject constructor(
     private val translations =
         TranslationScheduler(viewModelScope, translation, docId, SLOW_TRANSLATION_MILLIS, ::publish)
     private val termCards = TermCardLoader(viewModelScope, terms) { card -> _state.update { it.copy(termCard = card) } }
+    private val fadeLevels = FadeLevels()
+    private val anchors = ModeAnchor()
 
     init {
         viewModelScope.launch {
@@ -68,7 +73,16 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun onIntent(intent: ReaderIntent) = when (intent) {
-        is ReaderIntent.SetMode -> setMode(intent.mode)
+        is ReaderIntent.SetMode -> {
+            _state.update { anchors.setMode(it, intent.mode) }
+            requestTranslations()
+        }
+        is ReaderIntent.RestoreMode -> {
+            _state.update { anchors.restoreMode(it, intent.mode) }
+            requestTranslations()
+        }
+        is ReaderIntent.SetDensity -> setDensity(intent.density)
+        is ReaderIntent.ScrollHandled -> _state.update { anchors.scrollHandled(it, intent) }
         is ReaderIntent.ViewportChanged -> viewportChanged(intent)
         ReaderIntent.RetryAnalysis -> runAnalysis()
         ReaderIntent.CancelAnalysis -> cancelAnalysis()
@@ -86,13 +100,7 @@ class ReaderViewModel @Inject constructor(
     private fun jumpToTermSource() {
         val ready = _state.value.termCard as? TermCardState.Ready ?: return
         val segmentId = ready.card.source?.segmentId ?: return
-        _state.update { s ->
-            s.copy(
-                termCard = null,
-                anchorSegmentId = segmentId,
-                scrollRequest = ScrollRequest(segmentId, (s.scrollRequest?.seq ?: 0) + 1)
-            )
-        }
+        _state.update { anchors.jumpTo(it, segmentId).copy(termCard = null) }
     }
 
     private fun runAnalysis() {
@@ -142,36 +150,50 @@ class ReaderViewModel @Inject constructor(
         publish()
     }
 
-    /** 把底稿和翻译状态合成界面状态。 */
+    /** 把底稿、翻译状态和渐隐层级合成界面状态。 */
     private fun publish() {
-        _state.update { it.copy(paragraphs = translations.apply(base), translationSlow = translations.slow) }
+        _state.update {
+            val paragraphs = fadeLevels.apply(translations.apply(base), it.density)
+            it.copy(paragraphs = paragraphs, translationSlow = translations.slow)
+        }
     }
 
-    /** 只在对照模式下请求：原文模式不显示译文，不花额度。 */
+    /**
+     * 对照模式下按视口请求；渐隐模式下只请求要显示译文的段落（L0、L1，且不是标题、代码、公式）。
+     * 原文模式不显示译文，不花额度。
+     */
     private fun requestTranslations() {
-        if (_state.value.mode != ReaderMode.BILINGUAL) return
-        translations.request(base, visible)
+        when (_state.value.mode) {
+            ReaderMode.ORIGINAL -> return
+            ReaderMode.BILINGUAL -> translations.request(base, visible)
+            ReaderMode.FADE -> {
+                val shown = fadeLevels.apply(base, _state.value.density)
+                    .filter { it.role !in ORIGINAL_ONLY_ROLES && it.fadeLevel in TRANSLATED_LEVELS }
+                    .mapTo(HashSet()) { it.segmentId }
+                translations.request(base, visible) { it.segmentId in shown }
+            }
+        }
         publish()
     }
 
-    private fun setMode(mode: ReaderMode) {
-        _state.update { s ->
-            if (s.mode == mode) return@update s
-            val request = s.anchorSegmentId?.let { ScrollRequest(it, (s.scrollRequest?.seq ?: 0) + 1) }
-            s.copy(mode = mode, scrollRequest = request ?: s.scrollRequest)
-        }
+    private fun setDensity(density: Density) {
+        _state.update { it.copy(density = density) }
+        publish()
         requestTranslations()
     }
 
     private fun viewportChanged(intent: ReaderIntent.ViewportChanged) {
         val ids = base.mapTo(HashSet()) { it.segmentId }
-        if (intent.topSegmentId in ids) _state.update { it.copy(anchorSegmentId = intent.topSegmentId) }
+        _state.update { anchors.viewport(it, intent.topSegmentId, ids) }
         visible = intent.visibleSegmentIds.filterTo(HashSet()) { it in ids }
         requestTranslations()
     }
 
     companion object {
         const val ARG_DOC_ID = "docId"
+
+        /** 渐隐模式下显示译文的层级（第 3 节）；L2、L3 显示原文。 */
+        private val TRANSLATED_LEVELS = setOf(FadeLevel.L0_FULL, FadeLevel.L1_TERMS_KEPT)
 
         /** 翻译请求等待超过这么久就显示等待提示和"取消"（服务端单段最长 300 秒，backend 网关超时）。 */
         const val SLOW_TRANSLATION_MILLIS = 15_000L
