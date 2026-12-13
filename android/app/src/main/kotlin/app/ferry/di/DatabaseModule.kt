@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import app.ferry.core.database.FerryDatabase
 import app.ferry.core.database.dao.DocumentDao
+import app.ferry.core.database.dao.MasteryDao
 import app.ferry.core.database.dao.SegmentDao
 import app.ferry.core.database.dao.TermBindingDao
 import app.ferry.core.database.dao.TermDao
@@ -40,4 +41,7 @@ object DatabaseModule {
 
     @Provides
     fun translationDao(db: FerryDatabase): TranslationDao = db.translationDao()
+
+    @Provides
+    fun masteryDao(db: FerryDatabase): MasteryDao = db.masteryDao()
 }

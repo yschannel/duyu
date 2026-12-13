@@ -29,7 +29,10 @@ import app.ferry.core.designsystem.AiLabel
 import app.ferry.core.model.SegmentRole
 import app.ferry.core.model.TermUsage
 
-/** 一个段落：原文；对照模式下，原文下方是经过 AiLabel 的译文（只在指纹一致时，data-model.md 第 3 节）。 */
+/**
+ * 一个段落：原文；对照模式下，原文下方是经过 AiLabel 的译文（只在指纹一致时，data-model.md 第 3 节）；
+ * 渐隐模式按层级显示（[FadeParagraph]）。
+ */
 @Composable
 fun ParagraphItem(
     paragraph: ReaderParagraph,
@@ -38,18 +41,27 @@ fun ParagraphItem(
     onRetry: () -> Unit = {},
     onTermClick: (String) -> Unit = {}
 ) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val original = @Composable {
         Text(
             text = highlightedTerms(paragraph, onTermClick),
             style = originalStyle(paragraph.role),
             color = MaterialTheme.colorScheme.onBackground
         )
-        if (mode == ReaderMode.BILINGUAL) BilingualPart(paragraph.translation, onRetry)
+    }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        when (mode) {
+            ReaderMode.ORIGINAL -> original()
+            ReaderMode.BILINGUAL -> {
+                original()
+                BilingualPart(paragraph.translation, onRetry)
+            }
+            ReaderMode.FADE -> FadeParagraph(paragraph, original, onRetry, onTermClick)
+        }
     }
 }
 
 @Composable
-private fun BilingualPart(translation: ParagraphTranslation, onRetry: () -> Unit) {
+internal fun BilingualPart(translation: ParagraphTranslation, onRetry: () -> Unit) {
     when (translation) {
         is ParagraphTranslation.Ready -> AiLabel(
             modelId = translation.modelId,
@@ -87,7 +99,7 @@ private fun BilingualPart(translation: ParagraphTranslation, onRetry: () -> Unit
 
 /** 术语使用声明（AGENTS.md 第 5 节"可核查"）：每个术语按约定译名还是没按，逐条列出。 */
 @Composable
-private fun TermUsageLine(usages: List<TermUsage>) {
+internal fun TermUsageLine(usages: List<TermUsage>) {
     val label = stringResource(R.string.reader_term_usage_label)
     val items = usages.map { u ->
         val res = if (u.matched) R.string.reader_term_usage_item else R.string.reader_term_usage_unmatched

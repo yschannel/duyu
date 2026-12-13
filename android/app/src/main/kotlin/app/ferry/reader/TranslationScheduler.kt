@@ -8,7 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 对照模式下按视口请求翻译（data-model.md 第 3 节、backend-api.md 第 3、5 节），由 [ReaderViewModel] 持有。
+ * 对照模式（以及渐隐模式下显示译文的段落）按视口请求翻译（data-model.md 第 3 节、backend-api.md 第 3、5 节），由 [ReaderViewModel] 持有。
  *
  * - 从库里读出的段落是"底稿"；本类在底稿上叠一层本次会话的状态（等待中、无法翻译、暂时无法翻译、
  *   只在内存里的译文），按段落指纹记：底稿里段落的指纹变了，叠加层作废（不复用旧指纹下的结果）；
@@ -40,10 +40,10 @@ internal class TranslationScheduler(
         if (keepBase) p else p.copy(translation = checkNotNull(overlay).translation)
     }
 
-    /** 按视口发出需要的请求。 */
-    fun request(base: List<ReaderParagraph>, visible: Set<String>) {
+    /** 按视口发出需要的请求；[wanted] 之外的段落不请求（渐隐模式下只请求显示译文的段落）。 */
+    fun request(base: List<ReaderParagraph>, visible: Set<String>, wanted: (ReaderParagraph) -> Boolean = { true }) {
         dropStale(base)
-        val needs = base.filter { it.needsRequest() }.associateBy { it.segmentId }
+        val needs = base.filter { it.needsRequest() && wanted(it) }.associateBy { it.segmentId }
         val plan = planTranslationRequests(base.map { it.segmentId }, needs.keys, visible)
         for (batch in plan) launchBatch(batch.mapNotNull { id -> needs[id] })
     }

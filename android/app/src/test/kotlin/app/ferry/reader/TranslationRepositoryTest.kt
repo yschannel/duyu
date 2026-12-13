@@ -71,7 +71,8 @@ class TranslationRepositoryTest {
         flowOf(*events.toTypedArray())
     }, now = { 42L })
 
-    private fun reader() = DaoReaderSource(db.documentDao(), db.segmentDao(), db.termBindingDao(), db.translationDao())
+    private fun reader() =
+        with(db) { DaoReaderSource(documentDao(), segmentDao(), termBindingDao(), translationDao(), masteryDao()) }
 
     private suspend fun seed(vararg texts: String) {
         db.courseSpaceDao().insert(CourseSpace(course, "DS", Subject.CS, null, emptyList(), 0L, 0L).toEntity())
