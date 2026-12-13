@@ -26,6 +26,9 @@ class CourseHostTest {
     private val importIntents = mutableListOf<ImportIntent>()
     private val opened = mutableListOf<String>()
 
+    /** 所有回调按发生顺序记一条，用来断言先后。 */
+    private val events = mutableListOf<Any>()
+
     private var home by mutableStateOf<CourseHomeState>(CourseHomeState.NoCourse)
     private var form by mutableStateOf(NewCourseState())
     private var import by mutableStateOf<ImportState>(ImportState.Idle)
@@ -38,9 +41,15 @@ class CourseHostTest {
             CourseHost(
                 CourseHostState(home, form, import, pending),
                 CourseHostActions(
-                    onHomeIntent = { homeIntents += it },
+                    onHomeIntent = {
+                        homeIntents += it
+                        events += it
+                    },
                     onNewCourseIntent = { formIntents += it },
-                    onImportIntent = { importIntents += it },
+                    onImportIntent = {
+                        importIntents += it
+                        events += it
+                    },
                     onPickPdf = {},
                     onOpenDocument = { opened += it }
                 )
@@ -93,7 +102,15 @@ class CourseHostTest {
         launch()
         rule.waitForIdle()
 
-        assertEquals(listOf<ImportIntent>(ImportIntent.Picked("content://doc/1", "c-1")), importIntents)
-        assertEquals(listOf<CourseHomeIntent>(CourseHomeIntent.ImportStarted), homeIntents)
+        // 先交给导入，再清暂存：顺序反了的话，进程恰好此时被回收就丢了这个文件
+        assertEquals(
+            listOf<Any>(ImportIntent.Picked("content://doc/1", "c-1"), CourseHomeIntent.ImportStarted),
+            events
+        )
+
+        // 宿主还没把 pending 清成 null 时重组，不再交第二次
+        home = ready.copy(documents = listOf(CourseDocument("d-1", "Heaps", 3)))
+        rule.waitForIdle()
+        assertEquals(2, events.size)
     }
 }

@@ -1,6 +1,5 @@
 package app.ferry.course
 
-import androidx.lifecycle.SavedStateHandle
 import app.ferry.core.model.CourseSpace
 import app.ferry.core.model.Subject
 import kotlinx.coroutines.CompletableDeferred
@@ -17,7 +16,7 @@ import org.junit.Test
 
 /**
  * 选择文件的结果可能早于课程主页 Ready 送达（如进程在文件选择器期间被回收、Activity 重建后先收到结果）：
- * 先暂存在 SavedStateHandle，Ready 后再按当前课程发出导入请求，不能静默丢掉。
+ * 先暂存在 ViewModel 里，Ready 后再按当前课程发出导入请求，不能静默丢掉。跨进程回收见 PickedPdfStateTest。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PendingImportTest {
@@ -38,7 +37,7 @@ class PendingImportTest {
 
     @Test
     fun pickArrivingBeforeReadyIsHeldUntilReady() {
-        val vm = CourseHomeViewModel(gated, SavedStateHandle())
+        val vm = CourseHomeViewModel(gated)
         vm.onIntent(CourseHomeIntent.PdfPicked("content://doc/1"))
         assertNull(vm.pendingImport.value)
 
@@ -48,21 +47,9 @@ class PendingImportTest {
     }
 
     @Test
-    fun pickHeldAcrossProcessDeathIsRestoredFromSavedState() {
-        val saved = SavedStateHandle()
-        CourseHomeViewModel(gated, saved).onIntent(CourseHomeIntent.PdfPicked("content://doc/1"))
-
-        // 进程被回收：新的 ViewModel 拿到同一份保存下来的状态
-        val restored = CourseHomeViewModel(gated, SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) }))
-        gate.complete(course)
-
-        assertEquals(ImportRequest("content://doc/1", "c-1"), restored.pendingImport.value)
-    }
-
-    @Test
     fun pickWhileReadyIsRequestedAtOnce() {
         gate.complete(course)
-        val vm = CourseHomeViewModel(gated, SavedStateHandle())
+        val vm = CourseHomeViewModel(gated)
         vm.onIntent(CourseHomeIntent.PdfPicked("content://doc/2"))
         assertEquals(ImportRequest("content://doc/2", "c-1"), vm.pendingImport.value)
     }
@@ -70,28 +57,53 @@ class PendingImportTest {
     @Test
     fun startedImportIsClearedAndNotRequestedAgainAfterRefresh() {
         gate.complete(course)
-        val saved = SavedStateHandle()
-        val vm = CourseHomeViewModel(gated, saved)
+        val vm = CourseHomeViewModel(gated)
         vm.onIntent(CourseHomeIntent.PdfPicked("content://doc/2"))
 
         vm.onIntent(CourseHomeIntent.ImportStarted)
         vm.onIntent(CourseHomeIntent.Refresh)
 
         assertNull(vm.pendingImport.value)
-        assertEquals(emptySet<String>(), saved.keys())
+        assertNull(vm.heldPickedUri)
     }
 
     @Test
     fun pickWithNoCourseIsDropped() {
         // 没有当前课程（如数据被清掉）：文件无处可去，丢掉，宿主显示新建课程页
-        val saved = SavedStateHandle()
-        val vm = CourseHomeViewModel(gated, saved)
+        val vm = CourseHomeViewModel(gated)
         vm.onIntent(CourseHomeIntent.PdfPicked("content://doc/1"))
         gate.complete(null)
 
         assertEquals(CourseHomeState.NoCourse, vm.state.value)
         assertNull(vm.pendingImport.value)
-        assertEquals(emptySet<String>(), saved.keys())
+        assertNull(vm.heldPickedUri)
+    }
+
+    @Test
+    fun publishedRequestIsWithdrawnWhenTheCourseDisappears() {
+        // Ready 时已发出请求、宿主还没交给导入；刷新后课程没了：请求和暂存一起清掉
+        var course: CourseSpace? = this.course
+        val source = object : CourseHomeSource {
+            override suspend fun current(): CourseSpace? = course
+
+            override suspend fun documents(courseId: String): List<CourseDocument> = emptyList()
+        }
+        val vm = CourseHomeViewModel(source)
+        vm.onIntent(CourseHomeIntent.PdfPicked("content://doc/1"))
+        course = null
+
+        vm.onIntent(CourseHomeIntent.Refresh)
+
+        assertNull(vm.pendingImport.value)
+        assertNull(vm.heldPickedUri)
+    }
+
+    @Test
+    fun pickedIntentToStringHidesTheUri() {
+        assertEquals(
+            CourseHomeIntent.PdfPicked("content://a/Heaps.pdf").toString(),
+            CourseHomeIntent.PdfPicked("content://b/Trees.pdf").toString()
+        )
     }
 
     @Test

@@ -18,6 +18,7 @@ import app.ferry.course.CourseHost
 import app.ferry.course.CourseHostActions
 import app.ferry.course.CourseHostState
 import app.ferry.course.NewCourseViewModel
+import app.ferry.course.PickedPdfState
 import app.ferry.debug.DemoDocument
 import app.ferry.importer.ImportViewModel
 import app.ferry.reader.ReaderScreen
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (!intent.hasExtra(ReaderViewModel.ARG_DOC_ID)) restorePickedPdf()
         if (intent.getBooleanExtra(DemoDocument.EXTRA, false) && !intent.hasExtra(ReaderViewModel.ARG_DOC_ID)) {
             lifecycleScope.launch {
                 val docId = DemoDocument.seed(database)
@@ -61,6 +63,15 @@ class MainActivity : ComponentActivity() {
         } else {
             showContent()
         }
+    }
+
+    /**
+     * 选中还没导入的文件只经 Activity 的保存状态跨进程回收恢复，启动 Intent 的 extras 进不来（PickedPdfState）。
+     * 只在课程这一侧调用：阅读页的 Activity 不建课程的 ViewModel。
+     */
+    private fun restorePickedPdf() {
+        val picked = PickedPdfState(savedStateRegistry) { courseHomeViewModel.heldPickedUri }
+        picked.restore()?.let { courseHomeViewModel.onIntent(CourseHomeIntent.PdfPicked(it)) }
     }
 
     override fun onResume() {
