@@ -13,9 +13,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.ferry.R
 import app.ferry.core.designsystem.AiLabel
@@ -28,11 +35,12 @@ fun ParagraphItem(
     paragraph: ReaderParagraph,
     mode: ReaderMode,
     modifier: Modifier = Modifier,
-    onRetry: () -> Unit = {}
+    onRetry: () -> Unit = {},
+    onTermClick: (String) -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = paragraph.text,
+            text = highlightedTerms(paragraph, onTermClick),
             style = originalStyle(paragraph.role),
             color = MaterialTheme.colorScheme.onBackground
         )
@@ -95,6 +103,32 @@ private fun TermUsageLine(usages: List<TermUsage>) {
 @Composable
 private fun Hint(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
+}
+
+/**
+ * 已绑定的术语加下划线、可点（F7）：点了弹出术语卡。越界、空、和前一处重叠的区间跳过（重叠的链接无法同时点）。
+ * 没有术语时原样返回纯文本。
+ */
+@Composable
+private fun highlightedTerms(paragraph: ReaderParagraph, onTermClick: (String) -> Unit): AnnotatedString {
+    val text = paragraph.text
+    if (paragraph.terms.isEmpty()) return AnnotatedString(text)
+    val style = TextLinkStyles(
+        SpanStyle(
+            color = MaterialTheme.colorScheme.tertiary,
+            fontWeight = FontWeight.Medium,
+            textDecoration = TextDecoration.Underline
+        )
+    )
+    return buildAnnotatedString {
+        append(text)
+        var lastEnd = 0
+        for (span in paragraph.terms.sortedBy { it.start }) {
+            if (span.start < lastEnd || span.start >= span.end || span.end > text.length) continue
+            addLink(LinkAnnotation.Clickable(span.termId, style) { onTermClick(span.termId) }, span.start, span.end)
+            lastEnd = span.end
+        }
+    }
 }
 
 @Composable

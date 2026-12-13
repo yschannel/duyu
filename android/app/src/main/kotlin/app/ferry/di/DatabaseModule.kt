@@ -6,6 +6,7 @@ import app.ferry.core.database.FerryDatabase
 import app.ferry.core.database.dao.DocumentDao
 import app.ferry.core.database.dao.SegmentDao
 import app.ferry.core.database.dao.TermBindingDao
+import app.ferry.core.database.dao.TermDao
 import app.ferry.core.database.dao.TranslationDao
 import dagger.Module
 import dagger.Provides
@@ -33,6 +34,9 @@ object DatabaseModule {
 
     @Provides
     fun termBindingDao(db: FerryDatabase): TermBindingDao = db.termBindingDao()
+
+    @Provides
+    fun termDao(db: FerryDatabase): TermDao = db.termDao()
 
     @Provides
     fun translationDao(db: FerryDatabase): TranslationDao = db.translationDao()

@@ -26,6 +26,19 @@
     <string name="reader_term_usage_label">术语</string>
     <string name="reader_term_usage_item">%1$s → %2$s</string>
     <string name="reader_term_usage_unmatched">%1$s → %2$s（未采用约定译名）</string>
+    <string name="term_card_loading">正在读取术语…</string>
+    <string name="term_card_missing">找不到这个术语。</string>
+    <string name="term_card_close">关闭</string>
+    <string name="term_card_not_recorded">未记录</string>
+    <string name="term_card_model">模型：%1$s</string>
+    <string name="term_card_prompt">提示词：%1$s</string>
+    <!-- 文档标题 · 第 N 页 -->
+    <string name="term_card_source">%1$s · 第 %2$d 页</string>
+    <string name="term_card_jump">跳回原句</string>
+    <string name="term_authority_personal">个人</string>
+    <string name="term_authority_course">课程</string>
+    <string name="term_authority_standard">标准</string>
+    <string name="term_authority_model">模型</string>
     <string name="course_new_title">新建课程</string>
     <string name="course_new_hint">一门课对应一本教材。术语译名按课程记住，换一门课互不影响。</string>
     <string name="course_name_label">课程名</string>

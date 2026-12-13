@@ -7,28 +7,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import app.ferry.core.database.FerryDatabase
 import app.ferry.course.CourseHomeIntent
-import app.ferry.course.CourseHomeScreen
-import app.ferry.course.CourseHomeState
 import app.ferry.course.CourseHomeViewModel
-import app.ferry.course.NewCourseIntent
-import app.ferry.course.NewCourseScreen
+import app.ferry.course.CourseHost
+import app.ferry.course.CourseHostActions
+import app.ferry.course.CourseHostState
 import app.ferry.course.NewCourseViewModel
+import app.ferry.course.PickedPdfState
 import app.ferry.debug.DemoDocument
-import app.ferry.importer.ImportIntent
-import app.ferry.importer.ImportScreen
-import app.ferry.importer.ImportState
 import app.ferry.importer.ImportViewModel
 import app.ferry.reader.ReaderScreen
 import app.ferry.reader.ReaderViewModel
@@ -54,16 +45,15 @@ class MainActivity : ComponentActivity() {
     private val courseHomeViewModel: CourseHomeViewModel by viewModels()
     private val newCourseViewModel: NewCourseViewModel by viewModels()
 
+    // 结果可能早于主页 Ready 送达（进程在选择器期间被回收后重建）：交给主页暂存，Ready 后再导入
     private val pickPdf = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val course = courseHomeViewModel.state.value as? CourseHomeState.Ready
-        if (uri != null && course != null) {
-            importViewModel.onIntent(ImportIntent.Picked(uri.toString(), course.courseId))
-        }
+        if (uri != null) courseHomeViewModel.onIntent(CourseHomeIntent.PdfPicked(uri.toString()))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (!intent.hasExtra(ReaderViewModel.ARG_DOC_ID)) restorePickedPdf()
         if (intent.getBooleanExtra(DemoDocument.EXTRA, false) && !intent.hasExtra(ReaderViewModel.ARG_DOC_ID)) {
             lifecycleScope.launch {
                 val docId = DemoDocument.seed(database)
@@ -73,6 +63,15 @@ class MainActivity : ComponentActivity() {
         } else {
             showContent()
         }
+    }
+
+    /**
+     * 选中还没导入的文件只经 Activity 的保存状态跨进程回收恢复，启动 Intent 的 extras 进不来（PickedPdfState）。
+     * 只在课程这一侧调用：阅读页的 Activity 不建课程的 ViewModel。
+     */
+    private fun restorePickedPdf() {
+        val picked = PickedPdfState(savedStateRegistry) { courseHomeViewModel.heldPickedUri }
+        picked.restore()?.let { courseHomeViewModel.onIntent(CourseHomeIntent.PdfPicked(it)) }
     }
 
     override fun onResume() {
@@ -91,47 +90,28 @@ class MainActivity : ComponentActivity() {
                     val state by readerViewModel.state.collectAsState()
                     ReaderScreen(state = state, onIntent = readerViewModel::onIntent)
                 } else {
-                    CourseHost()
+                    CourseHostContent()
                 }
             }
         }
     }
 
     @Composable
-    private fun CourseHost() {
+    private fun CourseHostContent() {
         val home by courseHomeViewModel.state.collectAsState()
+        val pending by courseHomeViewModel.pendingImport.collectAsState()
         val newCourse by newCourseViewModel.state.collectAsState()
-        // 保存成功：先刷新主页；主页读到课程后再清空表单，免得中间闪一下空表单
-        LaunchedEffect(newCourse.createdCourseId) {
-            if (newCourse.createdCourseId != null) courseHomeViewModel.onIntent(CourseHomeIntent.Refresh)
-        }
-        LaunchedEffect(home, newCourse.createdCourseId) {
-            if (home is CourseHomeState.Ready && newCourse.createdCourseId != null) {
-                newCourseViewModel.onIntent(NewCourseIntent.Navigated)
-            }
-        }
-        when (val state = home) {
-            CourseHomeState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            CourseHomeState.NoCourse -> NewCourseScreen(state = newCourse, onIntent = newCourseViewModel::onIntent)
-            is CourseHomeState.Ready -> ImportHost(state)
-        }
-    }
-
-    @Composable
-    private fun ImportHost(course: CourseHomeState.Ready) {
-        val state by importViewModel.state.collectAsState()
-        LaunchedEffect(state) {
-            val opened = state as? ImportState.Opened ?: return@LaunchedEffect
-            importViewModel.onIntent(ImportIntent.Navigated)
-            openDocument(opened.docId)
-        }
-        val pick = { pickPdf.launch(arrayOf(PDF_MIME)) }
-        when (state) {
-            ImportState.Importing, is ImportState.Failed ->
-                ImportScreen(state = state, onPickPdf = pick, onIntent = importViewModel::onIntent)
-            ImportState.Idle, is ImportState.Opened ->
-                CourseHomeScreen(state = course, onImportPdf = pick, onOpenDocument = ::openDocument)
-        }
+        val importState by importViewModel.state.collectAsState()
+        CourseHost(
+            CourseHostState(home, newCourse, importState, pending),
+            CourseHostActions(
+                onHomeIntent = courseHomeViewModel::onIntent,
+                onNewCourseIntent = newCourseViewModel::onIntent,
+                onImportIntent = importViewModel::onIntent,
+                onPickPdf = { pickPdf.launch(arrayOf(PDF_MIME)) },
+                onOpenDocument = ::openDocument
+            )
+        )
     }
 
     private fun openDocument(docId: String) {

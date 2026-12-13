@@ -1,5 +1,9 @@
 package app.ferry.reader
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -31,6 +36,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.ferry.R
+import app.ferry.term.TermCardState
+import app.ferry.term.TermCardView
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** 露出不到一行字的段落不算视口顶部的段落（读者看不到它，切换后不该把它拉回来）。 */
@@ -48,21 +55,29 @@ fun ReaderScreen(
     listState: LazyListState = rememberLazyListState()
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(modifier = Modifier.safeDrawingPadding()) {
-            ReaderHeader(title = state.title, mode = state.mode, onIntent = onIntent)
-            state.analysis?.let {
-                AnalysisBanner(
-                    it,
-                    onRetry = { onIntent(ReaderIntent.RetryAnalysis) },
-                    onCancel = { onIntent(ReaderIntent.CancelAnalysis) }
-                )
-            }
-            if (state.translationSlow) TranslationSlowBanner(onCancel = { onIntent(ReaderIntent.CancelTranslation) })
-            when {
-                state.loading -> CenteredHint(stringResource(R.string.reader_loading))
-                state.paragraphs.isEmpty() -> CenteredHint(stringResource(R.string.reader_empty))
-                else -> ParagraphList(state, onIntent, listState)
-            }
+        Box {
+            ReaderContent(state, onIntent, listState)
+            state.termCard?.let { TermCardOverlay(it, onIntent) }
+        }
+    }
+}
+
+@Composable
+private fun ReaderContent(state: ReaderState, onIntent: (ReaderIntent) -> Unit, listState: LazyListState) {
+    Column(modifier = Modifier.safeDrawingPadding()) {
+        ReaderHeader(title = state.title, mode = state.mode, onIntent = onIntent)
+        state.analysis?.let {
+            AnalysisBanner(
+                it,
+                onRetry = { onIntent(ReaderIntent.RetryAnalysis) },
+                onCancel = { onIntent(ReaderIntent.CancelAnalysis) }
+            )
+        }
+        if (state.translationSlow) TranslationSlowBanner(onCancel = { onIntent(ReaderIntent.CancelTranslation) })
+        when {
+            state.loading -> CenteredHint(stringResource(R.string.reader_loading))
+            state.paragraphs.isEmpty() -> CenteredHint(stringResource(R.string.reader_empty))
+            else -> ParagraphList(state, onIntent, listState)
         }
     }
 }
@@ -128,11 +143,39 @@ private fun ParagraphList(state: ReaderState, onIntent: (ReaderIntent) -> Unit, 
             ParagraphItem(
                 paragraph = paragraph,
                 mode = state.mode,
-                onRetry = { currentOnIntent(ReaderIntent.RetryTranslation) }
+                onRetry = { currentOnIntent(ReaderIntent.RetryTranslation) },
+                onTermClick = { currentOnIntent(ReaderIntent.OpenTerm(it)) }
             )
         }
     }
 }
+
+/** 术语卡从底部弹出；点遮罩或返回键关闭。 */
+@Composable
+private fun TermCardOverlay(card: TermCardState, onIntent: (ReaderIntent) -> Unit) {
+    BackHandler { onIntent(ReaderIntent.CloseTermCard) }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = SCRIM_ALPHA))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                onIntent(ReaderIntent.CloseTermCard)
+            },
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        TermCardView(
+            state = card,
+            onJumpToSource = { onIntent(ReaderIntent.JumpToTermSource) },
+            onClose = { onIntent(ReaderIntent.CloseTermCard) },
+            // 卡片自己吃掉点击，不穿透到遮罩
+            modifier = Modifier
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .safeDrawingPadding()
+        )
+    }
+}
+
+private const val SCRIM_ALPHA = 0.32f
 
 @Composable
 private fun CenteredHint(text: String) {

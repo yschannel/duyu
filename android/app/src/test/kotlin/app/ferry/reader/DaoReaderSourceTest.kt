@@ -139,6 +139,17 @@ class DaoReaderSourceTest {
     }
 
     @Test
+    fun boundTermsAndPageComeWithTheParagraph() = runTest {
+        seed(listOf(segment("a", 0, "heaps are trees"), segment("b", 1, "plain")))
+        extract(listOf("a", "b"), heapIn = listOf("a"))
+        val (a, b) = source.load(doc)
+        val termId = db.termBindingDao().getBySegment("a").single().termId
+        assertEquals(listOf(TermSpan(termId, 0, 5)), a.terms)
+        assertEquals(1, a.page)
+        assertEquals(emptyList<TermSpan>(), b.terms)
+    }
+
+    @Test
     fun titleComesFromTheDocument() = runTest {
         seed(emptyList())
         assertEquals("ch1", source.title(doc))

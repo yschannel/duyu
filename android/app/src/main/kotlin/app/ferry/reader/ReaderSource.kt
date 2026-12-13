@@ -38,11 +38,19 @@ class DaoReaderSource @Inject constructor(
     private suspend fun paragraphOf(segment: Segment): ReaderParagraph {
         // 未抽取时绑定集合为空只是"还没准备好"，不能按空指纹找译文
         if (segment.termsExtractedAt == null) {
-            return ReaderParagraph(segment.id, segment.text, segment.role, ParagraphTranslation.Analyzing)
+            return ReaderParagraph(
+                segment.id,
+                segment.text,
+                segment.role,
+                ParagraphTranslation.Analyzing,
+                page = segment.page
+            )
         }
-        val fingerprint = bindingFingerprint(bindings.getBySegment(segment.id).map { it.toModel() })
+        val bound = bindings.getBySegment(segment.id).map { it.toModel() }
+        val fingerprint = bindingFingerprint(bound)
         val translation = translations.get(segment.id, fingerprint)?.toModel()?.toReady()
             ?: ParagraphTranslation.Pending
-        return ReaderParagraph(segment.id, segment.text, segment.role, translation, fingerprint)
+        val terms = bound.map { TermSpan(it.termId, it.start, it.end) }
+        return ReaderParagraph(segment.id, segment.text, segment.role, translation, fingerprint, segment.page, terms)
     }
 }
