@@ -1,6 +1,8 @@
 // 纯 Kotlin JVM 模块：Gradle 层面就不依赖 Android SDK（ADR-0003 D6）；只依赖 core:model
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    // Gradle 自带插件，不是第三方依赖；T-17 开工复述时本人同意，只用来证明渐隐策略行覆盖率 ≥ 90%
+    jacoco
 }
 
 java {
@@ -25,4 +27,32 @@ tasks.register("testDebugUnitTest") {
     group = "verification"
     description = "JVM 模块的 test 任务别名，让 testDebugUnitTest 也跑到本模块"
     dependsOn(tasks.named("test"))
+}
+
+// 渐隐策略（高风险，AGENTS.md 第 6 节要求 ≥ 90%）的覆盖率：只统计 fade 包；本地手动跑，不挂进 check / CI
+// ./gradlew :core:domain:jacocoTestReport :core:domain:jacocoTestCoverageVerification
+val fadeClasses = sourceSets.main.get().output.classesDirs.asFileTree.matching {
+    include("app/ferry/core/domain/fade/**")
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    classDirectories.setFrom(fadeClasses)
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+}
+
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.test)
+    classDirectories.setFrom(fadeClasses)
+    violationRules {
+        rule {
+            limit {
+                counter = "LINE"
+                minimum = "0.90".toBigDecimal()
+            }
+        }
+    }
 }
