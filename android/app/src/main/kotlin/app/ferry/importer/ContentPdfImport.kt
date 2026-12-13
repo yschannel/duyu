@@ -10,22 +10,21 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /**
- * 从系统文件选择器给的 content:// 地址读出 PDF，交给 [DocumentImporter] 导入默认课程。
+ * 从系统文件选择器给的 content:// 地址读出 PDF，交给 [DocumentImporter] 导入指定课程。
  * 文件超过 [maxBytes] 就不读完（防止大文件撑爆内存）；页数上限由解析器检查。
  */
 class ContentPdfImport(
     private val resolver: ContentResolver,
-    private val course: DefaultCourse,
     private val importer: DocumentImporter,
     private val ioDispatcher: CoroutineDispatcher,
     private val maxBytes: Int = MAX_BYTES
 ) : ImportPdf {
-    override suspend fun import(uri: String): ImportOutcome {
+    override suspend fun import(uri: String, courseId: String): ImportOutcome {
         val parsed = Uri.parse(uri)
         return when (val read = withContext(ioDispatcher) { read(parsed) }) {
             is Read.Bytes -> {
                 val name = withContext(ioDispatcher) { displayName(parsed) }
-                importer.import(read.bytes, name, course.get().id)
+                importer.import(read.bytes, name, courseId)
             }
             Read.TooLarge -> ImportOutcome.TooLarge
             Read.Failed -> ImportOutcome.ReadFailed
