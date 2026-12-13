@@ -58,11 +58,12 @@ private val CLAUSE_WORDS = setOf(
 /**
  * 英文常用虚词（含 [CLAUSE_WORDS]）。正文句子几乎都有，公式片段几乎没有：多字母变量（AB、Δx、FF）
  * 能冒充单词，却不会凭空带出虚词（Codex 第 3 轮，本人 12/13 选方案 A）。
+ * 不收单字母的 a、I：它们也是最常见的变量名（AB = a + b），Codex 第 4 轮 P1-2。
  */
 private val FUNCTION_WORDS = CLAUSE_WORDS + setOf(
-    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being", "of", "to", "in", "on", "at", "by",
+    "the", "an", "is", "are", "was", "were", "be", "been", "being", "of", "to", "in", "on", "at", "by",
     "for", "with", "from", "as", "and", "or", "but", "not", "no", "it", "its", "this", "these", "those",
-    "we", "you", "they", "he", "she", "i", "our", "their", "has", "have", "had", "do", "does", "can",
+    "we", "you", "they", "he", "she", "our", "their", "has", "have", "had", "do", "does", "can",
     "may", "must", "will", "would", "should", "there", "each", "every", "all", "any", "then", "so", "than",
     "into", "such"
 )
@@ -74,12 +75,8 @@ private const val PRIMES = "′″‴⁗"
 private fun isMathSign(c: Char): Boolean =
     c.category == CharCategory.MATH_SYMBOL || c in "^$" || c in PRIMES || c.isDigit() || c in MATH_MARKS
 
-/**
- * 公式片段：含数学记号、且一个英文虚词都没有（Δx′ = 0.、0–FF.、AB + BC = AD.）。它不算一句，词和从句标记都不计，
- * 否则会把每句平均词数拉低（Codex 第 1、3 轮）。误判只会落在没有虚词的短句上（See Figure 3.），
- * 丢掉短句只会让平均句长变长、多给翻译。已知局限：含虚词的公式片段（AB is n = 2.）仍算一句。
- */
-private fun isFormulaFragment(piece: String, tokens: List<String>): Boolean =
+/** 疑似公式：含数学记号、且一个英文虚词都没有（Δx′ = 0.、0–FF.、AB + BC = AD.，也包括无虚词带引用编号的正文）。 */
+private fun looksLikeFormula(piece: String, tokens: List<String>): Boolean =
     piece.any(::isMathSign) && tokens.none { it.lowercase() in FUNCTION_WORDS }
 
 /**
@@ -87,10 +84,19 @@ private fun isFormulaFragment(piece: String, tokens: List<String>): Boolean =
  * 0.6 × clamp((每句平均词数 − 10) / 20) + 0.4 × clamp(每句平均从句标记数 / 3)。
  * 从句标记是 [CLAUSE_WORDS] 里的词（不分大小写），以及句末的分号。
  * 公式和变量名不计数：含数字或数学符号的 token、单个字母（含 x-y）、驼峰写法、常见数学函数名都不算词；
- * 没有词的片段和公式片段（见 [isFormulaFragment]）不算一句，所以只有公式的段落得 0。
+ * 没有词的片段不算一句，所以只有公式的段落得 0。
+ *
+ * 公式片段（方案 A，本人 12/13 选定）：疑似公式（[looksLikeFormula]）且不足 10 词的片段，单独成句会拉低平均句长。
+ * 分别按"全部当正文"和"丢掉这些片段"算分，取较大的那个：公式识别只能让分数上升或不变，误判永远偏向多给翻译
+ * （Codex 第 4 轮 P1-1：无虚词、带 [3] 的正文长句曾被整句丢掉）。
  */
 fun syntaxComplexity(text: String): Float {
-    val sentences = text.split(SENTENCE_BREAK).mapNotNull(::sentenceStats)
+    val pieces = text.split(SENTENCE_BREAK).mapNotNull(::sentenceStats)
+    val withoutFormulas = pieces.filterNot { it.looksLikeFormula && it.words < SHORT_SENTENCE_WORDS }
+    return maxOf(score(pieces), score(withoutFormulas))
+}
+
+private fun score(sentences: List<SentenceStats>): Float {
     if (sentences.isEmpty()) return 0f
     val avgWords = sentences.sumOf { it.words }.toFloat() / sentences.size
     val avgMarkers = sentences.sumOf { it.markers }.toFloat() / sentences.size
@@ -100,15 +106,15 @@ fun syntaxComplexity(text: String): Float {
     return LENGTH_WEIGHT * lengthScore + CLAUSE_WEIGHT * clauseScore
 }
 
-private class SentenceStats(val words: Int, val markers: Int)
+private class SentenceStats(val words: Int, val markers: Int, val looksLikeFormula: Boolean)
 
 private fun sentenceStats(piece: String): SentenceStats? {
     val tokens = piece.split(WORD_BREAK).map { token -> token.trim(::isEdgePunctuation) }
-    val words = if (isFormulaFragment(piece, tokens)) emptyList() else tokens.filter(::isWord)
+    val words = tokens.filter(::isWord)
     if (words.isEmpty()) return null
     val clauseWords = words.count { it.lowercase() in CLAUSE_WORDS }
     val semicolon = if (piece.trimEnd().endsWith(';')) 1 else 0
-    return SentenceStats(words.size, clauseWords + semicolon)
+    return SentenceStats(words.size, clauseWords + semicolon, looksLikeFormula(piece, tokens))
 }
 
 /**

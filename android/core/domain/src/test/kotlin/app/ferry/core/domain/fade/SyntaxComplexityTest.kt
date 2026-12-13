@@ -114,9 +114,18 @@ class SyntaxComplexityTest {
             "Δx = x′ − x.",
             "Δx′.", // 只有撇号这一个数学记号
             "AB″ CD‴.",
+            "\\alpha AB.", // 只有 MATH_MARKS（\）这一个数学记号
+            "AB^T CD.", // 只有 ^ 这一个数学记号
             "\\sum_{i} AB_i ≤ CD.",
             "Let AB = 2.", // let 不在虚词表：定义式按公式处理，丢掉短句只会多给翻译
-            "See Figure 3." // 含数字、无虚词的短句被当成公式：同样只会多给翻译
+            "See Figure 3.", // 含数字、无虚词的短句被当成公式：同样只会多给翻译
+            // Codex 第 4 轮 P1-2：单字母变量 a、i、A 不算虚词，运算符两侧有没有空白都一样
+            "AB = a + b.",
+            "AB = a+b.",
+            "AB = i + b.",
+            "AB = A + B.",
+            "AB = (a + b).",
+            "AB = x + b."
         )
         listOf(thirtyWords, nearThreshold).forEach { base ->
             val expected = syntaxComplexity(base)
@@ -125,6 +134,43 @@ class SyntaxComplexityTest {
                 assertEquals("段首 $it", expected, syntaxComplexity("$it $base"), 0f)
             }
         }
+    }
+
+    /** Codex 第 4 轮复现句：27 词、无虚词，0.51。 */
+    private val noFunctionWords = "Modern processors improve overall performance through speculative execution, " +
+        "dynamic branch prediction, register renaming, instruction scheduling, memory disambiguation, " +
+        "aggressive hardware prefetching, sophisticated cache replacement policies, plus simultaneous multithreading."
+
+    /**
+     * Codex 第 4 轮 P1-1：没有虚词、带引用编号的长句是正文，不能整句丢掉。
+     * 公式识别只能让分数上升或不变，不能比"全部当正文"更低。
+     */
+    @Test
+    fun `带引用编号或数字的无虚词长句照常计数`() {
+        val base = syntaxComplexity(noFunctionWords)
+        assertEquals(0.6f * (17f / 20f), base, 1e-4f)
+        val cited = noFunctionWords.replace("multithreading.", "multithreading [3].")
+        assertEquals("引用编号", base, syntaxComplexity(cited), 0f)
+        assertEquals("数字", base, syntaxComplexity(noFunctionWords.replace("plus", "plus 2")), 0f)
+        // 长句与公式片段混在一起：长句保留、片段丢掉
+        assertEquals("长句 + 公式片段", base, syntaxComplexity("$cited Δx′ = 0."), 0f)
+        // 分号连接的两句：分号前带不带 [3] 分数一样
+        val second = nearThreshold.replace("minimum spanning ", "")
+        val plain = noFunctionWords.removeSuffix(".") + "; " + second
+        val withCitation = noFunctionWords.removeSuffix(".") + " [3]; " + second
+        assertEquals("分号", syntaxComplexity(plain), syntaxComplexity(withCitation), 0f)
+        assertTrue(syntaxComplexity(plain) >= COMPLEX_SYNTAX_THRESHOLD)
+    }
+
+    /**
+     * 丢掉疑似公式的短句时，句长分不会下降，但从句分可能下降（它带的句末分号是全段唯一的从句标记）。
+     * 这时取"全部当正文"的分数：公式识别只能让分数上升或不变。
+     */
+    @Test
+    fun `丢掉公式片段会让分数下降时按全部当正文计`() {
+        val text = "Let AB = CD; we push the node."
+        // 两句：3 词带 1 个分号标记、5 词无标记 → 从句分 (1 / 2) / 3，句长分 0
+        assertEquals(0.4f * (1f / 2f / 3f), syntaxComplexity(text), 1e-4f)
     }
 
     /** 对照：只要有英文虚词就仍算一句（含数学记号也算）；没有数学记号的短句不受虚词规则影响。 */
