@@ -41,7 +41,13 @@ class NewCourseViewModel @Inject constructor(private val createCourse: CreateCou
         _state.value = current.copy(saving = true, errors = emptySet())
         viewModelScope.launch {
             val course = createCourse.create(name, subject)
-            _state.update { it.copy(saving = false, createdCourseId = course.id) }
+            _state.update {
+                if (course == null) {
+                    it.copy(saving = false, errors = setOf(NewCourseError.SAVE_FAILED))
+                } else {
+                    it.copy(saving = false, createdCourseId = course.id)
+                }
+            }
         }
     }
 

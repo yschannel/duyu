@@ -53,6 +53,13 @@ fun NewCourseScreen(state: NewCourseState, onIntent: (NewCourseIntent) -> Unit) 
             )
             NameField(state, onIntent)
             SubjectChoice(state, onIntent)
+            if (NewCourseError.SAVE_FAILED in state.errors) {
+                Text(
+                    text = stringResource(R.string.course_save_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
             Button(
                 onClick = { onIntent(NewCourseIntent.Save) },
                 enabled = !state.saving,

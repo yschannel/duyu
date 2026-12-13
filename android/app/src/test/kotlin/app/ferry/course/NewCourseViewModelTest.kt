@@ -18,7 +18,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class NewCourseViewModelTest {
     private val created = mutableListOf<Pair<String, Subject>>()
-    private var result = CompletableDeferred<CourseSpace>()
+    private var result = CompletableDeferred<CourseSpace?>()
 
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -97,6 +97,25 @@ class NewCourseViewModelTest {
 
         vm.onIntent(NewCourseIntent.SubjectChosen(Subject.OTHER))
         assertEquals(emptySet<NewCourseError>(), vm.state.value.errors)
+    }
+
+    @Test
+    fun failedSaveIsShownAndCanBeRetried() {
+        val vm = viewModel()
+        vm.fill("数据结构", Subject.CS)
+        // CompletableDeferred<T?>(null) 会匹配到 (parent: Job?) 重载、得到没完成的 Deferred
+        result = CompletableDeferred<CourseSpace?>().apply { complete(null) }
+
+        vm.onIntent(NewCourseIntent.Save)
+        assertEquals(setOf(NewCourseError.SAVE_FAILED), vm.state.value.errors)
+        assertEquals(false, vm.state.value.saving)
+        assertNull(vm.state.value.createdCourseId)
+
+        result = CompletableDeferred(course("c-1"))
+        vm.onIntent(NewCourseIntent.Save)
+        assertEquals("c-1", vm.state.value.createdCourseId)
+        assertEquals(emptySet<NewCourseError>(), vm.state.value.errors)
+        assertEquals(2, created.size)
     }
 
     @Test

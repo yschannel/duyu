@@ -3,9 +3,12 @@ package app.ferry.course
 import app.ferry.core.model.CourseSpace
 import app.ferry.core.model.Subject
 
-/** 新建一门课程并记为当前课程；生产实现见 [CourseRepository]。[name] 已去掉首尾空白、不为空。 */
+/**
+ * 新建一门课程并记为当前课程；生产实现见 [CourseRepository]。[name] 已去掉首尾空白、不为空。
+ * 返回 null 表示没保存成功（当前课程 id 没能落盘或写库失败），这时什么都没留下，可以重试。
+ */
 fun interface CreateCourse {
-    suspend fun create(name: String, subject: Subject): CourseSpace
+    suspend fun create(name: String, subject: Subject): CourseSpace?
 }
 
 /** 课程主页的数据来源；UI 层不直接碰 Room（android/AGENTS.md）。 */
@@ -26,7 +29,8 @@ data class CourseDocument(val id: String, val title: String, val pageCount: Int)
 /** 课程名去掉首尾空白（含全角空格）后不能为空；返回 null 表示不合法。 */
 internal fun normalizeCourseName(raw: String): String? = raw.trim { it.isWhitespace() }.ifEmpty { null }
 
-enum class NewCourseError { NAME_BLANK, SUBJECT_MISSING }
+/** [SAVE_FAILED]：保存没成功（见 [CreateCourse]），再点保存重试。 */
+enum class NewCourseError { NAME_BLANK, SUBJECT_MISSING, SAVE_FAILED }
 
 /** 新建课程表单。[createdCourseId] 非空时宿主进入课程主页，然后发 [NewCourseIntent.Navigated]。 */
 data class NewCourseState(

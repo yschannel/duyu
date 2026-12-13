@@ -36,6 +36,7 @@
     <string name="course_subject_other">其他</string>
     <string name="course_subject_missing">请选择学科</string>
     <string name="course_save">保存</string>
+    <string name="course_save_failed">保存没有成功，请再试一次。</string>
     <string name="course_documents_title">文档</string>
     <string name="course_documents_empty">还没有文档。导入一章外文教材的 PDF（50 页以内的文本型 PDF）开始阅读。</string>
     <string name="course_document_pages">%1$d 页</string>

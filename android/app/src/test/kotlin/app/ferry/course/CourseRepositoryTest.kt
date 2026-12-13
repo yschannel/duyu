@@ -8,6 +8,7 @@ import app.ferry.core.model.CourseSpace
 import app.ferry.core.model.DocSource
 import app.ferry.core.model.Document
 import app.ferry.core.model.Subject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,13 +37,21 @@ class CourseRepositoryTest {
     @After
     fun closeDb() = db.close()
 
-    private fun repository() = CourseRepository(
-        prefs = prefs,
+    private val flaky by lazy { FlakyPrefs(prefs) }
+
+    private fun repository(newId: () -> String = { "course-${++ids}" }) = CourseRepository(
+        prefs = flaky,
         courses = db.courseSpaceDao(),
         documents = db.documentDao(),
-        newId = { "course-${++ids}" },
-        now = { 42L }
+        newId = newId,
+        now = { 42L },
+        io = Dispatchers.Unconfined
     )
+
+    private fun courseCount(): Long = db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM course_space").use {
+        it.moveToFirst()
+        it.getLong(0)
+    }
 
     private fun document(id: String, courseId: String, importedAt: Long, title: String = id) = Document(
         id = id,
@@ -74,6 +83,62 @@ class CourseRepositoryTest {
     }
 
     @Test
+    fun idIsCommittedSynchronouslyBeforeReportingSuccess() = runTest {
+        val created = repository().create("数据结构", Subject.CS)
+
+        assertNotNull(created)
+        assertEquals(1, flaky.commits)
+    }
+
+    @Test
+    fun failedCommitReportsFailureAndLeavesNothingBehind() = runTest {
+        // P1-1：内存已改、写盘失败。不能报告成功，也不能留下一门界面找不到的课
+        flaky.failCommits = true
+        val repo = repository()
+
+        assertNull(repo.create("数据结构", Subject.CS))
+
+        assertEquals(0L, courseCount())
+        assertNull(prefs.getString(CourseRepository.KEY_COURSE_ID, null))
+        assertNull(repo.current())
+    }
+
+    @Test
+    fun failedCommitKeepsThePreviousCourse() = runTest {
+        val repo = repository()
+        val previous = checkNotNull(repo.create("数据结构", Subject.CS))
+        flaky.failCommits = true
+
+        assertNull(repo.create("操作系统", Subject.OTHER))
+
+        assertEquals(previous, repo.current())
+        assertEquals(1L, courseCount())
+    }
+
+    @Test
+    fun failedInsertRestoresThePreviousId() = runTest {
+        val repo = repository(newId = { "legacy" })
+        val legacy = CourseSpace("legacy", "数据结构", Subject.CS, null, emptyList(), 0, createdAt = 1L)
+        db.courseSpaceDao().insert(legacy.toEntity())
+        prefs.edit().putString(CourseRepository.KEY_COURSE_ID, "legacy").commit()
+
+        // 新 id 撞上已有主键：插入失败
+        assertNull(repo.create("操作系统", Subject.OTHER))
+
+        assertEquals(legacy, repo.current())
+        assertEquals(1L, courseCount())
+    }
+
+    @Test
+    fun killedAfterIdCommittedBeforeInsertComesBackToNewCourse() = runTest {
+        // id 先落盘、课程还没写入时进程被杀：下次启动是"有 id、没有行"，忘掉 id，回到新建课程页
+        prefs.edit().putString(CourseRepository.KEY_COURSE_ID, "course-1").commit()
+
+        assertNull(repository().current())
+        assertNull(prefs.getString(CourseRepository.KEY_COURSE_ID, null))
+    }
+
+    @Test
     fun defaultCourseRememberedByT15aIsTakenOver() = runTest {
         val legacy = CourseSpace("legacy", "数据结构", Subject.CS, null, emptyList(), 0, createdAt = 1L)
         db.courseSpaceDao().insert(legacy.toEntity())
@@ -99,8 +164,8 @@ class CourseRepositoryTest {
     @Test
     fun documentsOfTheCourseNewestFirst() = runTest {
         val repo = repository()
-        val course = repo.create("数据结构", Subject.CS)
-        val other = repo.create("操作系统", Subject.CS)
+        val course = checkNotNull(repo.create("数据结构", Subject.CS))
+        val other = checkNotNull(repo.create("操作系统", Subject.CS))
         db.documentDao().insert(document("d-1", course.id, importedAt = 10L, title = "Heaps").toEntity())
         db.documentDao().insert(document("d-2", course.id, importedAt = 20L, title = "Trees").toEntity())
         db.documentDao().insert(document("d-3", other.id, importedAt = 30L).toEntity())
