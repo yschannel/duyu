@@ -116,6 +116,30 @@ class ReaderTermCardTest {
         assertEquals("s1", state.anchorSegmentId)
     }
 
+    /**
+     * T-18a Codex 第 1 轮：切换模式发出请求 A（目标 s2），还没滚完就跳回原句发出请求 B（目标 s1）；
+     * A 的回报晚到（落点 s0）时不能改锚点、不能钉住落点，请求 B 也要留着。
+     */
+    @Test
+    fun aLateScrollHandledForAnOlderRequestChangesNothing() {
+        val vm = viewModel()
+        vm.onIntent(ReaderIntent.ViewportChanged("s2"))
+        vm.onIntent(ReaderIntent.SetMode(ReaderMode.BILINGUAL))
+        val a = checkNotNull(vm.state.value.scrollRequest)
+        vm.onIntent(ReaderIntent.OpenTerm("heap"))
+        vm.onIntent(ReaderIntent.JumpToTermSource)
+        val afterJump = vm.state.value
+        val b = checkNotNull(afterJump.scrollRequest)
+        assertEquals("s1", b.segmentId)
+
+        vm.onIntent(ReaderIntent.ScrollHandled(a, landedTopSegmentId = "s0"))
+        assertEquals(afterJump, vm.state.value)
+        // 旧回报没有钉住 s0：读者滚到 s0 时锚点照常跟随
+        vm.onIntent(ReaderIntent.ScrollHandled(b, landedTopSegmentId = "s1"))
+        vm.onIntent(ReaderIntent.ViewportChanged("s0"))
+        assertEquals("s0", vm.state.value.anchorSegmentId)
+    }
+
     @Test
     fun jumpingTwiceToTheSameSourceScrollsAgain() {
         val vm = viewModel()

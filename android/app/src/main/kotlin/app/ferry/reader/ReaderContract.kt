@@ -43,8 +43,14 @@ sealed interface ParagraphTranslation {
     }
 }
 
-/** 段落里一处已绑定的术语：[start, end) 是 UTF-16 偏移、左闭右开（与 TermBinding 一致）。 */
-data class TermSpan(val termId: String, val start: Int, val end: Int)
+/**
+ * 段落里一处已绑定的术语：[start, end) 是 UTF-16 偏移、左闭右开（与 TermBinding 一致）。
+ * [gloss] 是 L2 要注的本课译名（与术语卡同源），只有未掌握的术语才有；掌握了的、L1 换回的术语为 null。
+ */
+data class TermSpan(val termId: String, val start: Int, val end: Int, val gloss: String? = null) {
+    override fun toString(): String =
+        "TermSpan(termId=$termId, start=$start, end=$end, gloss=${gloss?.let(::redacted)})"
+}
 
 /**
  * [fingerprint] 是段落当前的 bindingFingerprint；未抽取术语时为 null（data-model.md 第 3 节）。
@@ -163,6 +169,15 @@ object ReaderTags {
 
     /** L1 段落的译文（术语换回原文的那段文字）。 */
     const val FADE_KEPT_TRANSLATION = "reader_fade_kept_translation"
+
+    /** L2 段落的原文（未掌握术语上方注本课译名）。 */
+    const val FADE_GLOSSED_ORIGINAL = "reader_fade_glossed_original"
+
+    /** L3 正文段的原文（无任何标记）。 */
+    const val FADE_PLAIN_ORIGINAL = "reader_fade_plain_original"
+
+    /** 渐隐模式右侧的层级条（装饰，读屏跳过）。 */
+    const val LEVEL_BAR = "reader_level_bar"
     const val ANALYSIS_RETRY = "reader_analysis_retry"
     const val ANALYSIS_CANCEL = "reader_analysis_cancel"
     const val TRANSLATION_RETRY = "reader_translation_retry"

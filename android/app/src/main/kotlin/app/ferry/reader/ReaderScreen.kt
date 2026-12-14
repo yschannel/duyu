@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -143,19 +144,47 @@ private fun ParagraphList(state: ReaderState, onIntent: (ReaderIntent) -> Unit, 
         currentOnIntent(ReaderIntent.ScrollHandled(request, landed?.segmentId))
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize().testTag(ReaderTags.LIST),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        items(state.paragraphs, key = { it.segmentId }, contentType = { it.role }) { paragraph ->
-            ParagraphItem(
-                paragraph = paragraph,
-                mode = state.mode,
-                onRetry = { currentOnIntent(ReaderIntent.RetryTranslation) },
-                onTermClick = { currentOnIntent(ReaderIntent.OpenTerm(it)) }
-            )
+    FadeOverviewFrame(state, listState) {
+        val endPadding = if (state.mode == ReaderMode.FADE) 16.dp + LEVEL_BAR_WIDTH else 16.dp
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().testTag(ReaderTags.LIST),
+            contentPadding = PaddingValues(start = 16.dp, end = endPadding, top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            items(state.paragraphs, key = { it.segmentId }, contentType = { it.role }) { paragraph ->
+                ParagraphItem(
+                    paragraph = paragraph,
+                    mode = state.mode,
+                    onRetry = { currentOnIntent(ReaderIntent.RetryTranslation) },
+                    onTermClick = { currentOnIntent(ReaderIntent.OpenTerm(it)) }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 渐隐模式下，列表上方是"这一屏 N 段里 M 段读原文"，右边贴着层级条（t-18-fade-ui.md 第 2、4 节）；
+ * 两者都按视口内的段落（LazyListState.layoutInfo）随滚动更新。其他模式只有列表，结构不变（列表不会因切换而重建）。
+ */
+@Composable
+private fun FadeOverviewFrame(state: ReaderState, listState: LazyListState, list: @Composable () -> Unit) {
+    val fade = state.mode == ReaderMode.FADE
+    val viewport by remember(listState) {
+        derivedStateOf {
+            val items = listState.layoutInfo.visibleItemsInfo
+            if (items.isEmpty()) null else items.first().index..items.last().index
+        }
+    }
+    Column {
+        if (fade) FadeCountLine(fadeCount(state.paragraphs, viewport?.toList().orEmpty()))
+        Box(modifier = Modifier.weight(1f)) {
+            list()
+            if (fade) {
+                val cells = remember(state.paragraphs) { levelBarCells(state.paragraphs) }
+                FadeLevelBar(cells, viewport, Modifier.align(Alignment.CenterEnd))
+            }
         }
     }
 }

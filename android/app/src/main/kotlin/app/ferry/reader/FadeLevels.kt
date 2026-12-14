@@ -16,8 +16,9 @@ internal val ORIGINAL_ONLY_ROLES = setOf(SegmentRole.HEADING, SegmentRole.CODE, 
  * 给每段填上渐隐层级。层级只来自 decideFadeLevel（android/AGENTS.md），这里只准备三个输入：
  * 未掌握术语数来自 ReaderSource，复杂度 = syntaxComplexity(原文)，阅读次数见 [SESSIONS_READ_BEFORE_T18D]。
  * 复杂度只取决于原文，按段落 id 缓存（段落原文导入后不变），每次发布状态不必重算。
+ * [sessionsRead] 只有测试（自动档混排截图）会传别的值；ReaderViewModel 用默认值。
  */
-internal class FadeLevels {
+internal class FadeLevels(private val sessionsRead: Int = SESSIONS_READ_BEFORE_T18D) {
     private val complexity = mutableMapOf<String, Float>()
 
     fun apply(paragraphs: List<ReaderParagraph>, density: Density): List<ReaderParagraph> = paragraphs.map { p ->
@@ -27,7 +28,7 @@ internal class FadeLevels {
             unmasteredTermCount = unmastered,
             syntaxComplexity = complexity.getOrPut(p.segmentId) { syntaxComplexity(p.text) },
             density = density,
-            sessionsReadInCourse = SESSIONS_READ_BEFORE_T18D
+            sessionsReadInCourse = sessionsRead
         )
         p.copy(fadeLevel = decideFadeLevel(input))
     }

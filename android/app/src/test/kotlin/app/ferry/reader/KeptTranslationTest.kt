@@ -90,6 +90,34 @@ class KeptTranslationTest {
             listOf(usage("t1", "binary heap", "二叉堆"), usage("t2", "key", "键"), usage("t3", "root", "根")),
             "在binary heap里，key最大的在root。",
             listOf(TermSpan("t1", 1, 12), TermSpan("t2", 14, 17), TermSpan("t3", 21, 25))
+        ),
+        Case(
+            "source 为空的条目跳过：不删掉译名、不生成零长度链接",
+            "二叉堆的键",
+            listOf(usage("t1", "", "二叉堆"), usage("t2", "key", "键")),
+            "二叉堆的key",
+            listOf(TermSpan("t2", 4, 7))
+        ),
+        Case(
+            "前面有代理对（数学斜体 x 占两个 UTF-16 单元）：区间按 UTF-16 计",
+            "𝑥 是二叉堆",
+            listOf(usage("t1", "binary heap", "二叉堆")),
+            "𝑥 是binary heap",
+            listOf(TermSpan("t1", 4, 15))
+        ),
+        Case(
+            "代理对夹在多个术语之间：每个区间都按替换后的 UTF-16 长度平移",
+            "键𝑥根𝑥二叉堆",
+            listOf(usage("t1", "key", "键"), usage("t2", "root", "根"), usage("t3", "binary heap", "二叉堆")),
+            "key𝑥root𝑥binary heap",
+            listOf(TermSpan("t1", 0, 3), TermSpan("t2", 5, 9), TermSpan("t3", 11, 22))
+        ),
+        Case(
+            "非 ASCII 拉丁字母也算词的一部分：darüber 里的 über、heapé 里的 heap 不动",
+            "über darüber heap heapé",
+            listOf(usage("t1", "over", "über"), usage("t2", "Haufen", "heap")),
+            "over darüber Haufen heapé",
+            listOf(TermSpan("t1", 0, 4), TermSpan("t2", 13, 19))
         )
     )
 

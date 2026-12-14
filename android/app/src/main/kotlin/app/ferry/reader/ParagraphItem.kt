@@ -144,7 +144,7 @@ private fun highlightedTerms(paragraph: ReaderParagraph, onTermClick: (String) -
 }
 
 @Composable
-private fun originalStyle(role: SegmentRole): TextStyle {
+internal fun originalStyle(role: SegmentRole): TextStyle {
     val type = MaterialTheme.typography
     return when (role) {
         SegmentRole.HEADING -> type.titleLarge

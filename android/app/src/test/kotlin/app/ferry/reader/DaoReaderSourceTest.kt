@@ -23,6 +23,7 @@ import app.ferry.core.model.TermExtractionBatch
 import app.ferry.core.model.TermOccurrence
 import app.ferry.core.model.TermState
 import app.ferry.core.model.Translation
+import app.ferry.term.DaoTermCardSource
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,7 +51,14 @@ class DaoReaderSourceTest {
             .allowMainThreadQueries()
             .build()
         source = with(db) {
-            DaoReaderSource(documentDao(), segmentDao(), termBindingDao(), translationDao(), masteryDao())
+            DaoReaderSource(
+                documentDao(),
+                segmentDao(),
+                termBindingDao(),
+                translationDao(),
+                masteryDao(),
+                DaoTermCardSource(termDao())
+            )
         }
     }
 
@@ -148,7 +156,7 @@ class DaoReaderSourceTest {
         extract(listOf("a", "b"), heapIn = listOf("a"))
         val (a, b) = source.load(doc)
         val termId = db.termBindingDao().getBySegment("a").single().termId
-        assertEquals(listOf(TermSpan(termId, 0, 5)), a.terms)
+        assertEquals(listOf(TermSpan(termId, 0, 5, gloss = "堆")), a.terms)
         assertEquals(1, a.page)
         assertEquals(emptyList<TermSpan>(), b.terms)
     }
@@ -191,6 +199,23 @@ class DaoReaderSourceTest {
                 val termId = db.termBindingDao().getBySegment("a").single().termId
                 db.masteryDao().insert(Mastery(termId, state, null, null, null).toEntity())
                 assertEquals("$state", count, source.load(doc).single().unmasteredTerms)
+            }
+        }
+    }
+
+    /** L2 注音：未掌握（无记录按 UNSEEN）的术语带本课译名，和术语卡同源（采用义项的译名）；掌握了的不带。 */
+    @Test
+    fun unmasteredTermsCarryTheCourseTranslationAsGloss() {
+        val expected = mapOf(null to "堆", TermState.KNOWN to "堆", TermState.FAMILIAR to null, TermState.USABLE to null)
+        for ((state, gloss) in expected) {
+            closeDb()
+            openDb()
+            runTest {
+                seed(listOf(segment("a", 0, "heaps are trees")))
+                extract(listOf("a"), heapIn = listOf("a"))
+                val termId = db.termBindingDao().getBySegment("a").single().termId
+                state?.let { db.masteryDao().insert(Mastery(termId, it, null, null, null).toEntity()) }
+                assertEquals("$state", listOf(TermSpan(termId, 0, 5, gloss)), source.load(doc).single().terms)
             }
         }
     }
