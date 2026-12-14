@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -36,14 +38,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.ferry.R
+import app.ferry.core.domain.fade.Density
 import app.ferry.term.TermCardState
 import app.ferry.term.TermCardView
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 
 /** 露出不到一行字的段落不算视口顶部的段落（读者看不到它，切换后不该把它拉回来）。 */
 private val TOP_PARAGRAPH_MIN_VISIBLE = 24.dp
@@ -61,6 +71,7 @@ fun ReaderScreen(
     listState: LazyListState = rememberLazyListState()
 ) {
     RestoreModeAfterProcessDeath(state.mode, onIntent)
+    RestoreDensityAfterProcessDeath(state.density, state.densityBeforeTired, onIntent)
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box {
             ReaderContent(state, onIntent, listState)
@@ -81,11 +92,16 @@ private fun ReaderContent(state: ReaderState, onIntent: (ReaderIntent) -> Unit, 
             )
         }
         if (state.translationSlow) TranslationSlowBanner(onCancel = { onIntent(ReaderIntent.CancelTranslation) })
-        when {
-            state.loading -> CenteredHint(stringResource(R.string.reader_loading))
-            state.paragraphs.isEmpty() -> CenteredHint(stringResource(R.string.reader_empty))
-            else -> ParagraphList(state, onIntent, listState)
+        val fade = state.mode == ReaderMode.FADE
+        if (fade && state.density == Density.Tired) TiredBanner(onResume = { onIntent(ReaderIntent.ResumeFade) })
+        Box(modifier = Modifier.weight(1f)) {
+            when {
+                state.loading -> CenteredHint(stringResource(R.string.reader_loading))
+                state.paragraphs.isEmpty() -> CenteredHint(stringResource(R.string.reader_empty))
+                else -> ParagraphList(state, onIntent, listState)
+            }
         }
+        if (fade && !state.loading) DensityBar(state, onIntent)
     }
 }
 
@@ -144,25 +160,78 @@ private fun ParagraphList(state: ReaderState, onIntent: (ReaderIntent) -> Unit, 
         currentOnIntent(ReaderIntent.ScrollHandled(request, landed?.segmentId))
     }
 
+    // 长按全译浮层：滚动就关闭（第 6 节）
+    val fullId by rememberUpdatedState(state.fullTranslationId)
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.filter { it }.collect {
+            if (fullId != null) currentOnIntent(ReaderIntent.DismissFullTranslation)
+        }
+    }
+
     FadeOverviewFrame(state, listState) {
-        val endPadding = if (state.mode == ReaderMode.FADE) 16.dp + LEVEL_BAR_WIDTH else 16.dp
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().testTag(ReaderTags.LIST),
-            contentPadding = PaddingValues(start = 16.dp, end = endPadding, top = 8.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            items(state.paragraphs, key = { it.segmentId }, contentType = { it.role }) { paragraph ->
-                ParagraphItem(
-                    paragraph = paragraph,
-                    mode = state.mode,
-                    onRetry = { currentOnIntent(ReaderIntent.RetryTranslation) },
-                    onTermClick = { currentOnIntent(ReaderIntent.OpenTerm(it)) }
-                )
+        FullTranslationHost(state, currentOnIntent) { anchorModifier ->
+            val endPadding = if (state.mode == ReaderMode.FADE) 16.dp + LEVEL_BAR_WIDTH else 16.dp
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().testTag(ReaderTags.LIST),
+                contentPadding = PaddingValues(start = 16.dp, end = endPadding, top = 8.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                items(state.paragraphs, key = { it.segmentId }, contentType = { it.role }) { paragraph ->
+                    ParagraphItem(
+                        paragraph = paragraph,
+                        mode = state.mode,
+                        modifier = anchorModifier(paragraph),
+                        onRetry = { currentOnIntent(ReaderIntent.RetryTranslation) },
+                        onTermClick = { currentOnIntent(ReaderIntent.OpenTerm(it)) }
+                    )
+                }
             }
         }
     }
 }
+
+/**
+ * 渐隐模式下每段可长按（[longPressFirst]）；打开浮层的那段浅色高亮，并记下它在本容器里的上下边，
+ * 浮层按它定位（[FullTranslationOverlay]），盖在列表上、不推开内容。
+ */
+@Composable
+private fun FullTranslationHost(
+    state: ReaderState,
+    onIntent: (ReaderIntent) -> Unit,
+    list: @Composable (anchorModifier: (ReaderParagraph) -> Modifier) -> Unit
+) {
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    // 按段落 id 记：换了一段时旧的位置不会被拿来定位
+    var anchor by remember { mutableStateOf<Pair<String, Rect>?>(null) }
+    val fade = state.mode == ReaderMode.FADE
+    val highlight = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = HIGHLIGHT_ALPHA)
+    Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+        list { paragraph ->
+            if (!fade) {
+                Modifier
+            } else if (paragraph.segmentId == state.fullTranslationId) {
+                Modifier.background(highlight).onGloballyPositioned {
+                    anchor = paragraph.segmentId to it.boundsInRoot()
+                }
+            } else {
+                Modifier.longPressFirst { onIntent(ReaderIntent.ShowFullTranslation(paragraph.segmentId)) }
+            }
+        }
+        val open = state.fullTranslationId?.let { id -> state.paragraphs.firstOrNull { it.segmentId == id } }
+        val bounds = anchor?.takeIf { it.first == open?.segmentId }?.second
+        if (fade && open != null && bounds != null) {
+            FullTranslationOverlay(
+                paragraph = open,
+                anchorTop = (bounds.top - origin.y).roundToInt(),
+                anchorBottom = (bounds.bottom - origin.y).roundToInt(),
+                onIntent = onIntent
+            )
+        }
+    }
+}
+
+private const val HIGHLIGHT_ALPHA = 0.6f
 
 /**
  * 渐隐模式下，列表上方是"这一屏 N 段里 M 段读原文"，右边贴着层级条（t-18-fade-ui.md 第 2、4 节）；
@@ -203,7 +272,7 @@ private fun RestoreModeAfterProcessDeath(mode: ReaderMode, onIntent: (ReaderInte
     SideEffect { saved = mode }
 }
 
-/** 术语卡从底部弹出；点遮罩或返回键关闭。 */
+/** 术语卡从底部弹出；点遮罩或返回键关闭（返回键只关卡）；卡片最高到屏幕高度，再长就在卡里滚动。 */
 @Composable
 private fun TermCardOverlay(card: TermCardState, onIntent: (ReaderIntent) -> Unit) {
     BackHandler { onIntent(ReaderIntent.CloseTermCard) }
@@ -220,10 +289,11 @@ private fun TermCardOverlay(card: TermCardState, onIntent: (ReaderIntent) -> Uni
             state = card,
             onJumpToSource = { onIntent(ReaderIntent.JumpToTermSource) },
             onClose = { onIntent(ReaderIntent.CloseTermCard) },
-            // 卡片自己吃掉点击，不穿透到遮罩
+            // 卡片自己吃掉点击，不穿透到遮罩；内容比屏幕高时整张卡可以滚动（T-16b 转入：长原句、长释义、大字号）
             modifier = Modifier
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .safeDrawingPadding()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .verticalScroll(rememberScrollState())
         )
     }
 }

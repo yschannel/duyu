@@ -91,13 +91,20 @@ data class ReaderState(
     val translationSlow: Boolean = false,
     /** 打开着的术语卡；null 表示没有打开。 */
     val termCard: TermCardState? = null,
-    /** 渐隐密度。T-18a 固定为 Auto（滑杆和"累了"在 T-18c）；测试经 [ReaderIntent.SetDensity] 注入。 */
-    val density: Density = Density.Auto
+    /** 渐隐密度：底栏滑杆（Auto / Manual）和"累了"（Tired），见 [DensityControl]。 */
+    val density: Density = Density.Auto,
+    /** 按"累了"之前那一档；不在累了时为 null。 */
+    val densityBeforeTired: Density? = null,
+    /** 本课阅读次数少于 3（冷启动）：自动档最多到 L1，滑杆下方显示提示。 */
+    val coldStart: Boolean = false,
+    /** 打开着长按全译浮层的段落；null 表示没有打开。 */
+    val fullTranslationId: String? = null
 ) {
     /** 标题是用户资料（文件名或 PDF 元数据），只给长度（AGENTS.md 第 5 节）。 */
     override fun toString(): String = "ReaderState(loading=$loading, title=${redacted(title)}, " +
         "paragraphs=$paragraphs, mode=$mode, anchorSegmentId=$anchorSegmentId, scrollRequest=$scrollRequest, " +
-        "analysis=$analysis, translationSlow=$translationSlow, termCard=$termCard, density=$density)"
+        "analysis=$analysis, translationSlow=$translationSlow, termCard=$termCard, density=$density, " +
+        "densityBeforeTired=$densityBeforeTired, coldStart=$coldStart, fullTranslationId=$fullTranslationId)"
 }
 
 /** 术语抽取的进度、失败原因或已取消（data-model.md 第 6 节第 4 步：打开文档时续跑）。 */
@@ -123,8 +130,26 @@ sealed interface ReaderIntent {
      */
     data class RestoreMode(val mode: ReaderMode) : ReaderIntent
 
-    /** 渐隐密度。T-18a 界面上不发（固定 Auto），T-18c 的滑杆和"累了"会用。 */
+    /** 滑杆选了一档（Auto 或 Manual）；累了期间忽略。 */
     data class SetDensity(val density: Density) : ReaderIntent
+
+    /** 按下"累了"：所有段落 L0，记住之前那一档。 */
+    data object Tired : ReaderIntent
+
+    /** "恢复渐隐"：回到按"累了"之前那一档。 */
+    data object ResumeFade : ReaderIntent
+
+    /**
+     * 进程重建后界面从 Activity 保存状态里找回的密度和累之前那一档：只对还没动过密度的新 ViewModel 生效。
+     * 和 [RestoreMode] 一样不放进 SavedStateHandle（启动 Intent 的 extras 会混进去）。
+     */
+    data class RestoreDensity(val density: Density, val beforeTired: Density?) : ReaderIntent
+
+    /** 长按一段：弹出全译浮层（只看一眼，不改层级、不写掌握度）。只在渐隐模式下、对正文段生效。 */
+    data class ShowFullTranslation(val segmentId: String) : ReaderIntent
+
+    /** 收起全译浮层（点"收起"、点浮层外面、滚动）。 */
+    data object DismissFullTranslation : ReaderIntent
 
     /**
      * 界面执行完 [request]（已把锚点段落滚到能到的最上面）。[landedTopSegmentId] 是滚完之后的视口顶部段落：
@@ -178,6 +203,21 @@ object ReaderTags {
 
     /** 渐隐模式右侧的层级条（装饰，读屏跳过）。 */
     const val LEVEL_BAR = "reader_level_bar"
+
+    /** 渐隐模式底栏：密度滑杆、冷启动提示、"累了"按钮。 */
+    const val DENSITY_SLIDER = "reader_density_slider"
+    const val COLD_START_HINT = "reader_cold_start_hint"
+    const val TIRED_BUTTON = "reader_tired_button"
+
+    /** "累了"横幅和"恢复渐隐"。 */
+    const val TIRED_BANNER = "reader_tired_banner"
+    const val RESUME_FADE = "reader_resume_fade"
+
+    /** 长按全译浮层、浮层外面那层、"收起"、"看术语卡"。 */
+    const val FULL_TRANSLATION = "reader_full_translation"
+    const val FULL_TRANSLATION_OUTSIDE = "reader_full_translation_outside"
+    const val FULL_TRANSLATION_CLOSE = "reader_full_translation_close"
+    const val FULL_TRANSLATION_TERM = "reader_full_translation_term"
     const val ANALYSIS_RETRY = "reader_analysis_retry"
     const val ANALYSIS_CANCEL = "reader_analysis_cancel"
     const val TRANSLATION_RETRY = "reader_translation_retry"

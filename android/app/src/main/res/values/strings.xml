@@ -25,6 +25,15 @@
     <string name="reader_translation_slow">翻译服务响应较慢，单段最长可能要等 5 分钟。原文可以照常阅读。</string>
     <string name="reader_translation_cancel">取消</string>
     <string name="reader_fade_count">这一屏 %1$d 段里 %2$d 段读原文</string>
+    <string name="reader_density_label">阅读密度</string>
+    <string name="reader_density_auto">自动</string>
+    <string name="reader_density_tired_state">累了：所有段落 L0</string>
+    <string name="reader_density_cold_start">前 3 次最多到 L1，想看原文段落可以手动选 L2、L3</string>
+    <string name="reader_tired">累了</string>
+    <string name="reader_tired_banner">今天累了：所有段落都显示全译</string>
+    <string name="reader_resume_fade">恢复渐隐</string>
+    <string name="reader_full_translation_term">看术语卡</string>
+    <string name="reader_full_translation_close">收起</string>
     <string name="reader_term_usage_label">术语</string>
     <string name="reader_term_usage_item">%1$s → %2$s</string>
     <string name="reader_term_usage_unmatched">%1$s → %2$s（未采用约定译名）</string>

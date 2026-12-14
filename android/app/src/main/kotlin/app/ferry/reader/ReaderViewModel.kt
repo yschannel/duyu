@@ -3,7 +3,6 @@ package app.ferry.reader
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.ferry.core.domain.fade.Density
 import app.ferry.core.domain.fade.FadeLevel
 import app.ferry.importer.AnalysisOutcome
 import app.ferry.importer.AnalysisProgress
@@ -43,7 +42,8 @@ class ReaderViewModel @Inject constructor(
 ) : ViewModel() {
     private val docId: String = checkNotNull(savedStateHandle[ARG_DOC_ID]) { "reader needs $ARG_DOC_ID" }
 
-    private val _state = MutableStateFlow(ReaderState())
+    private val fadeLevels = FadeLevels()
+    private val _state = MutableStateFlow(ReaderState(coldStart = fadeLevels.coldStart))
     val state: StateFlow<ReaderState> = _state.asStateFlow()
 
     private var analysisJob: Job? = null
@@ -57,8 +57,8 @@ class ReaderViewModel @Inject constructor(
     private val translations =
         TranslationScheduler(viewModelScope, translation, docId, SLOW_TRANSLATION_MILLIS, ::publish)
     private val termCards = TermCardLoader(viewModelScope, terms) { card -> _state.update { it.copy(termCard = card) } }
-    private val fadeLevels = FadeLevels()
     private val anchors = ModeAnchor()
+    private val densities = DensityControl()
 
     init {
         viewModelScope.launch {
@@ -74,14 +74,19 @@ class ReaderViewModel @Inject constructor(
 
     fun onIntent(intent: ReaderIntent) = when (intent) {
         is ReaderIntent.SetMode -> {
-            _state.update { anchors.setMode(it, intent.mode) }
+            _state.update { anchors.setMode(it, intent.mode).copy(fullTranslationId = null) }
             requestTranslations()
         }
         is ReaderIntent.RestoreMode -> {
             _state.update { anchors.restoreMode(it, intent.mode) }
             requestTranslations()
         }
-        is ReaderIntent.SetDensity -> setDensity(intent.density)
+        is ReaderIntent.SetDensity,
+        ReaderIntent.Tired,
+        ReaderIntent.ResumeFade,
+        is ReaderIntent.RestoreDensity,
+        is ReaderIntent.ShowFullTranslation,
+        ReaderIntent.DismissFullTranslation -> onFadeIntent(intent)
         is ReaderIntent.ScrollHandled -> _state.update { anchors.scrollHandled(it, intent) }
         is ReaderIntent.ViewportChanged -> viewportChanged(intent)
         ReaderIntent.RetryAnalysis -> runAnalysis()
@@ -176,10 +181,31 @@ class ReaderViewModel @Inject constructor(
         publish()
     }
 
-    private fun setDensity(density: Density) {
-        _state.update { it.copy(density = density) }
-        publish()
-        requestTranslations()
+    /**
+     * 密度（滑杆、累了、恢复、进程重建交还，见 [DensityControl]）和长按全译（第 6 节）。全译浮层只在渐隐模式下、
+     * 对正文段（不是标题、代码、公式）打开；不改密度和层级，显示原文的段落（L2、L3）这时才请求这一段的译文。
+     */
+    private fun onFadeIntent(intent: ReaderIntent) {
+        when (intent) {
+            ReaderIntent.DismissFullTranslation -> _state.update { it.copy(fullTranslationId = null) }
+            is ReaderIntent.ShowFullTranslation -> {
+                val id = intent.segmentId
+                val paragraph = base.firstOrNull { it.segmentId == id }
+                val opens = _state.value.mode == ReaderMode.FADE &&
+                    paragraph != null &&
+                    paragraph.role !in ORIGINAL_ONLY_ROLES
+                if (opens) {
+                    _state.update { it.copy(fullTranslationId = id) }
+                    translations.request(base, setOf(id)) { it.segmentId == id }
+                    publish()
+                }
+            }
+            else -> {
+                _state.update { densities.apply(it, intent) }
+                publish()
+                requestTranslations()
+            }
+        }
     }
 
     private fun viewportChanged(intent: ReaderIntent.ViewportChanged) {
