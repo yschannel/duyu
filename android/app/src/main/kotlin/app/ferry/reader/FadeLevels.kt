@@ -1,5 +1,6 @@
 package app.ferry.reader
 
+import app.ferry.core.domain.fade.COLD_START_SESSIONS
 import app.ferry.core.domain.fade.Density
 import app.ferry.core.domain.fade.FadeInput
 import app.ferry.core.domain.fade.decideFadeLevel
@@ -20,6 +21,9 @@ internal val ORIGINAL_ONLY_ROLES = setOf(SegmentRole.HEADING, SegmentRole.CODE, 
  */
 internal class FadeLevels(private val sessionsRead: Int = SESSIONS_READ_BEFORE_T18D) {
     private val complexity = mutableMapOf<String, Float>()
+
+    /** 冷启动：自动档最多到 L1（decideFadeLevel 里同一个阈值），滑杆下方据此显示提示。 */
+    val coldStart: Boolean get() = sessionsRead < COLD_START_SESSIONS
 
     fun apply(paragraphs: List<ReaderParagraph>, density: Density): List<ReaderParagraph> = paragraphs.map { p ->
         val unmastered = p.unmasteredTerms ?: return@map p.copy(fadeLevel = null)
