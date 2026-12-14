@@ -165,6 +165,7 @@ class ReaderViewModel @Inject constructor(
 
     /**
      * 对照模式下按视口请求；渐隐模式下只请求要显示译文的段落（L0、L1，且不是标题、代码、公式）。
+     * 长按全译浮层开着时，那一段也算要显示译文（重试、抽取完成后重读段落都会经过这里）。
      * 原文模式不显示译文，不花额度。
      */
     private fun requestTranslations() {
@@ -175,7 +176,10 @@ class ReaderViewModel @Inject constructor(
                 val shown = fadeLevels.apply(base, _state.value.density)
                     .filter { it.role !in ORIGINAL_ONLY_ROLES && it.fadeLevel in TRANSLATED_LEVELS }
                     .mapTo(HashSet()) { it.segmentId }
-                translations.request(base, visible) { it.segmentId in shown }
+                val full = _state.value.fullTranslationId
+                translations.request(base, visible + setOfNotNull(full)) {
+                    it.segmentId in shown || it.segmentId == full
+                }
             }
         }
         publish()
