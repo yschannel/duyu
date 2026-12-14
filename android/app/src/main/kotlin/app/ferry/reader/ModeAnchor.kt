@@ -33,14 +33,13 @@ internal class ModeAnchor {
         return s.copy(anchorSegmentId = segmentId, scrollRequest = ScrollRequest(segmentId, ++scrollSeq))
     }
 
+    /** 只处理当前这个请求的回报：旧请求的回报晚到时（期间又切了模式或跳回了出处）什么也不改。 */
     fun scrollHandled(s: ReaderState, intent: ReaderIntent.ScrollHandled): ReaderState {
+        if (s.scrollRequest != intent.request) return s
         val target = intent.request.segmentId
-        var next = s
-        if (intent.landedTopSegmentId != null && intent.landedTopSegmentId != target) {
-            pinnedTop = intent.landedTopSegmentId
-            next = next.copy(anchorSegmentId = target)
-        }
-        return if (next.scrollRequest == intent.request) next.copy(scrollRequest = null) else next
+        val landed = intent.landedTopSegmentId
+        if (landed != null && landed != target) pinnedTop = landed
+        return s.copy(anchorSegmentId = target, scrollRequest = null)
     }
 
     /** 视口顶部变了：[known] 是文档里的段落 id。被钉住的落点不改锚点，其他位置照常跟随。 */

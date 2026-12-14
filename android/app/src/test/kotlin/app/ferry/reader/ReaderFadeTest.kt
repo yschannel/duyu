@@ -91,6 +91,19 @@ class ReaderFadeTest {
         assertEquals(FadeLevel.L1_TERMS_KEPT, levels["def"])
     }
 
+    /** 截图测试要的自动档混排：阅读次数只能在测试里经 FadeLevels 注入，生产代码仍固定为 0（T-18d 之前）。 */
+    @Test
+    fun `注入阅读次数 3 后自动档才会出现 L2 和 L3`() {
+        val warm = FadeLevels(sessionsRead = 3).apply(paragraphs, Density.Auto)
+            .associate { it.segmentId to it.fadeLevel }
+        assertEquals(FadeLevel.L3_ORIGINAL, warm["plain"])
+        assertEquals(FadeLevel.L0_FULL, warm["many"])
+        assertEquals(FadeLevel.L2_GLOSSED, warm["few"])
+        assertEquals("定义段在自动档最多 L1", FadeLevel.L1_TERMS_KEPT, warm["def"])
+        val cold = FadeLevels().apply(paragraphs, Density.Auto).associate { it.segmentId to it.fadeLevel }
+        assertEquals(FadeLevel.L1_TERMS_KEPT, cold["plain"])
+    }
+
     @Test
     fun `默认密度是自动`() {
         assertEquals(Density.Auto, viewModel().state.value.density)

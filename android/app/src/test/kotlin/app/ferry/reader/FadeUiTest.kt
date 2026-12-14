@@ -4,9 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -18,6 +22,7 @@ import app.ferry.core.model.SegmentRole
 import app.ferry.core.model.TermUsage
 import app.ferry.ui.theme.FerryTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,14 +52,16 @@ class FadeUiTest {
     private fun paragraph(
         level: FadeLevel?,
         translation: ParagraphTranslation = ready,
-        role: SegmentRole = SegmentRole.BODY
+        role: SegmentRole = SegmentRole.BODY,
+        text: String = original,
+        terms: List<TermSpan> = listOf(TermSpan("t1", 2, 13, gloss = "二叉堆"))
     ) = ReaderParagraph(
         segmentId = "s0",
-        text = original,
+        text = text,
         role = role,
         translation = translation,
         fingerprint = "fp",
-        terms = listOf(TermSpan("t1", 2, 13)),
+        terms = terms,
         unmasteredTerms = 1,
         fadeLevel = level
     )
@@ -125,6 +132,84 @@ class FadeUiTest {
         assertShown(original)
         assertNotShown("二叉堆")
         assertNotShown("AI 生成")
+    }
+
+    /** 第 3 节"无任何标记"：有绑定的 L3 段落没有链接，点术语所在位置什么也不发。 */
+    @Test
+    fun `L3 有绑定也不带术语标记、点了不弹卡`() {
+        launch(paragraph(FadeLevel.L3_ORIGINAL))
+        val node = rule.onNodeWithTag(ReaderTags.FADE_PLAIN_ORIGINAL, useUnmergedTree = true)
+        assertEquals(0, node.linkCount())
+        node.clickCharAt(4)
+        assertEquals(emptyList<ReaderIntent>(), intents.filterIsInstance<ReaderIntent.OpenTerm>())
+    }
+
+    @Test
+    fun `L2 显示原文，未掌握的术语可点开术语卡，读屏读得到注释`() {
+        val mastered = TermSpan("t2", 28, 32)
+        launch(paragraph(FadeLevel.L2_GLOSSED, terms = listOf(TermSpan("t1", 2, 13, gloss = "二叉堆"), mastered)))
+        assertNotShown("二叉堆是一棵完全树")
+        assertNotShown("AI 生成")
+        val node = rule.onNodeWithTag(ReaderTags.FADE_GLOSSED_ORIGINAL, useUnmergedTree = true)
+        node.assertTextEquals(original)
+        node.assert(hasContentDescription("A binary heap（二叉堆） is a complete tree."))
+        assertEquals("已掌握的术语不标", 1, node.linkCount())
+        node.clickCharAt(4)
+        assertEquals(ReaderIntent.OpenTerm("t1"), intents.last())
+    }
+
+    @Test
+    fun `L2 同段多个术语、术语跨行：每个都可点，注释都读得到`() {
+        val words = List(40) { "word$it" }.joinToString(" ")
+        val text = "$words binary heap spanning several more words here and $words key end."
+        val heapStart = text.indexOf("binary heap")
+        val longEnd = text.indexOf(" and ")
+        val keyStart = text.lastIndexOf("key")
+        val terms = listOf(
+            TermSpan("t1", heapStart, longEnd, gloss = "很长的术语"),
+            TermSpan("t2", keyStart, keyStart + 3, gloss = "键")
+        )
+        launch(paragraph(FadeLevel.L2_GLOSSED, text = text, terms = terms))
+        val node = rule.onNodeWithTag(ReaderTags.FADE_GLOSSED_ORIGINAL, useUnmergedTree = true)
+        val layout = node.textLayout()
+        assertTrue("测试数据：长术语要跨行", layout.getLineForOffset(heapStart) < layout.getLineForOffset(longEnd - 1))
+        assertEquals(2, node.linkCount())
+        node.assert(hasContentDescription("several more words here（很长的术语）", substring = true))
+        node.assert(hasContentDescription("key（键） end.", substring = true))
+        node.clickCharAt(keyStart + 1)
+        assertEquals(ReaderIntent.OpenTerm("t2"), intents.last())
+    }
+
+    @Test
+    fun `L2 的行高约为 2_15 倍，给注释留出位置`() {
+        launch(paragraph(FadeLevel.L2_GLOSSED))
+        val glossed = rule.onNodeWithTag(ReaderTags.FADE_GLOSSED_ORIGINAL, useUnmergedTree = true).textLayout()
+        val fontPx = with(glossed.layoutInput.density) { glossed.layoutInput.style.fontSize.toPx() }
+        val ratio = (glossed.getLineBottom(0) - glossed.getLineTop(0)) / fontPx
+        assertTrue("行高 / 字号 = $ratio", ratio in 2.0f..2.3f)
+    }
+
+    @Test
+    fun `标题、代码、公式段在 L2 下不加注`() {
+        launch(paragraph(FadeLevel.L2_GLOSSED, role = SegmentRole.HEADING))
+        rule.onNodeWithTag(ReaderTags.FADE_GLOSSED_ORIGINAL, useUnmergedTree = true).assertDoesNotExist()
+        for (role in listOf(SegmentRole.CODE, SegmentRole.FORMULA)) {
+            shown = paragraph(FadeLevel.L2_GLOSSED, role = role)
+            rule.waitForIdle()
+            rule.onNodeWithTag(ReaderTags.FADE_GLOSSED_ORIGINAL, useUnmergedTree = true).assertDoesNotExist()
+            assertShown(original)
+        }
+    }
+
+    private fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        return layouts.single()
+    }
+
+    private fun SemanticsNodeInteraction.linkCount(): Int {
+        val text = fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        return text.getLinkAnnotations(0, text.length).size
     }
 
     @Test

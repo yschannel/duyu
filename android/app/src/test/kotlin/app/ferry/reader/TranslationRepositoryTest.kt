@@ -28,6 +28,7 @@ import app.ferry.core.network.model.TermUsageDto
 import app.ferry.core.network.model.TranslateRequest
 import app.ferry.core.network.model.UsageDto
 import app.ferry.core.network.stream.TranslateEvent
+import app.ferry.term.DaoTermCardSource
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -71,8 +72,16 @@ class TranslationRepositoryTest {
         flowOf(*events.toTypedArray())
     }, now = { 42L })
 
-    private fun reader() =
-        with(db) { DaoReaderSource(documentDao(), segmentDao(), termBindingDao(), translationDao(), masteryDao()) }
+    private fun reader() = with(db) {
+        DaoReaderSource(
+            documentDao(),
+            segmentDao(),
+            termBindingDao(),
+            translationDao(),
+            masteryDao(),
+            DaoTermCardSource(termDao())
+        )
+    }
 
     private suspend fun seed(vararg texts: String) {
         db.courseSpaceDao().insert(CourseSpace(course, "DS", Subject.CS, null, emptyList(), 0L, 0L).toEntity())
