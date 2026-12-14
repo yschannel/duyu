@@ -102,6 +102,21 @@ class FullTranslationRetryTest {
     }
 
     @Test
+    fun `浮层开在视口下方时，预取窗口仍从真实视口之后开始`() {
+        val vm = viewModel(FakeReaderSource(List(30) { extracted("s$it") }))
+        vm.onIntent(ReaderIntent.SetMode(ReaderMode.FADE))
+        vm.onIntent(ReaderIntent.SetDensity(Density.Manual(FadeLevel.L3_ORIGINAL)))
+        vm.onIntent(ReaderIntent.ViewportChanged("s0", (0..4).map { "s$it" }))
+        vm.onIntent(ReaderIntent.ShowFullTranslation("s7"))
+        assertEquals(listOf(listOf("s7")), calls.map { it.first })
+
+        vm.onIntent(ReaderIntent.SetDensity(Density.Manual(FadeLevel.L0_FULL)))
+
+        val prefetch = ((5..24) - 7).map { "s$it" }
+        assertEquals(listOf((0..4).map { "s$it" }, prefetch), calls.drop(1).map { it.first })
+    }
+
+    @Test
     fun `长按时还在分析术语的段落，抽取完成后补发这一段的请求`() {
         val source = FakeReaderSource(listOf(extracted("s0"), analyzing("s1")))
         val vm = viewModel(source)

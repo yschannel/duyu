@@ -176,9 +176,10 @@ class ReaderViewModel @Inject constructor(
                 val shown = fadeLevels.apply(base, _state.value.density)
                     .filter { it.role !in ORIGINAL_ONLY_ROLES && it.fadeLevel in TRANSLATED_LEVELS }
                     .mapTo(HashSet()) { it.segmentId }
-                val full = _state.value.fullTranslationId
-                translations.request(base, visible + setOfNotNull(full)) {
-                    it.segmentId in shown || it.segmentId == full
+                translations.request(base, visible) { it.segmentId in shown }
+                // 浮层段单独请求：并进 visible 会把预取窗口的起点推到它后面
+                _state.value.fullTranslationId?.let { full ->
+                    translations.request(base, setOf(full)) { it.segmentId == full }
                 }
             }
         }
